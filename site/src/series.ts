@@ -109,6 +109,19 @@ export const series = {
             ['list: free a linked list that is no longer used', 'list: 더 이상 쓰지 않는 연결 리스트 해제하기']),
         ],
       },
+      {
+        title: t('Final Missions', '최종 미션'),
+        chapters: [
+          ch('A Calculator That Survives Bad Input', '계산기: 0으로 나눠도 죽지 않게 하기',
+            ['calc: read (1 + 2) * 3 and print the result', 'calc: (1 + 2) * 3을 입력받아 계산하기']),
+          ch('The Game of Life', '생명 게임: 터미널에 그림 그리기',
+            ['life: draw each generation in the terminal', 'life: 한 세대씩 계산해서 터미널에 그리기']),
+          ch('An Interpreter on Our Interpreter', '인터프리터 위에서 인터프리터 실행하기',
+            ['bf: run a Brainfuck interpreter on Pulley', 'bf: Pulley에서 Brainfuck 인터프리터 실행하기']),
+          ch('Running Everything at Once', '모두 동시에 실행하기',
+            ['calc, life, bf: take turns on one thread', 'calc, life, bf: 스레드 하나에서 번갈아 실행하기']),
+        ],
+      },
     ],
   },
 } satisfies Record<string, Series>;
