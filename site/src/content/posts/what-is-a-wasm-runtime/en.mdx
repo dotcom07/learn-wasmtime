@@ -322,4 +322,4 @@ To call a function, [`array_call_native`](https://github.com/bytecodealliance/wa
 
 In this post, we allocated memory with `mmap`, copied machine code into it, made it executable with `mprotect`, and called it. We also saw that Wasmtime does the same in `publish` and `make_executable`.
 
-In the next post, we'll read a real `.wasm` file and generate the two instructions automatically.
+We still write the machine code by hand. In the next post, we'll read a real `add.wasm` file and find the `add` function in it. After that, we'll write a small Wasm compiler that generates the machine code.
