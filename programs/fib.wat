@@ -1,4 +1,5 @@
-;; Part 5. Branches, and a function that calls itself.
+;; Part 5. A function that calls itself.
+;; Part 6 calls it from Rust. Part 21 compiles it to bytecode.
 (module
   (func $fib (export "fib") (param $n i32) (result i32)
     local.get $n

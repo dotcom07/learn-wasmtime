@@ -1,4 +1,4 @@
-;; Part 2. The result of one instruction feeds the next, so values need a place to wait.
+;; Part 3. The result of one instruction feeds the next, so values need a place to wait.
 (module
   (func (export "mul_add") (param i32 i32 i32) (result i32)
     local.get 0

@@ -1,4 +1,4 @@
-;; Part 6. The function to call is chosen while running, and one lives in the host.
+;; Part 12. The function to call is chosen while running, and one lives in the host.
 (module
   (type $unary (func (param i32) (result i32)))
   (import "host" "triple" (func $triple (type $unary)))

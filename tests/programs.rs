@@ -62,6 +62,19 @@ fn counter_state_is_per_instance() {
 }
 
 #[test]
+fn gcd_loops_until_the_numbers_are_equal() {
+    let (mut s, i) = instance("gcd");
+    let mut gcd = |a: i32, b: i32| call::<_, i32>(&mut s, &i, "gcd", (a, b)).unwrap();
+    assert_eq!([gcd(12, 18), gcd(18, 12), gcd(7, 7)], [6, 6, 7]);
+}
+
+#[test]
+fn call_triple_calls_the_host() {
+    let (mut s, i) = instance("call_triple");
+    assert_eq!(call::<_, i32>(&mut s, &i, "call_triple", 5).unwrap(), 16);
+}
+
+#[test]
 fn apply_chooses_a_function_and_checks_it() {
     let (mut s, i) = instance("apply");
     let mut apply = |slot| call::<_, i32>(&mut s, &i, "apply", (slot, 5));
