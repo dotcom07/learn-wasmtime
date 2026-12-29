@@ -17,10 +17,10 @@ const ch = (en: string, ko: string, ...topics: [string, string][]): Chapter => (
 
 export const series = {
   'wasmtime-internals': {
-    title: t('Wasmtime Internals: A Source Code Deep Dive', 'Wasmtime 소스 코드 파헤치기'),
+    title: t('Learn Wasmtime Internals: Build a WebAssembly Runtime in Rust', 'Wasmtime 소스 코드 분석: Rust로 WebAssembly 런타임 만들기'),
     description: t(
-      "In this series, we'll read the Wasmtime source code and build a small runtime, compiler, and virtual machine of our own. We start with a function of two instructions and implement each feature when a program needs it.",
-      'Wasmtime의 소스 코드를 읽으면서 작은 런타임과 컴파일러, 가상 머신을 직접 만들어 봅니다. 명령어 2개짜리 함수에서 시작해서, 프로그램을 실행하는 데 필요한 기능을 하나씩 추가합니다.',
+      "In this series, we'll read the Wasmtime source code and build a small WebAssembly runtime, compiler, and virtual machine in Rust. We start with a function of two instructions and implement each feature when a program needs it.",
+      'Wasmtime의 소스 코드를 읽으면서 작은 WebAssembly 런타임과 컴파일러, 가상 머신을 Rust로 직접 만들어 봅니다. 명령어 2개짜리 함수에서 시작해서, 프로그램을 실행하는 데 필요한 기능을 하나씩 추가합니다.',
     ),
     groups: [
       {

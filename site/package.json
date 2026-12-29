@@ -1,5 +1,5 @@
 {
-  "name": "mini-wasmtime-site",
+  "name": "learn-wasmtime-site",
   "type": "module",
   "private": true,
   "engines": {

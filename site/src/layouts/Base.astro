@@ -17,7 +17,7 @@ const t = ui[lang];
 const other: Lang = lang === 'en' ? 'ko' : 'en';
 const abs = (l: Lang) => new URL(href(l, path), Astro.site).href;
 const about = series['wasmtime-internals'];
-const fullTitle = title ? `${title} | mini-wasmtime` : about.title[lang];
+const fullTitle = title ? `${title} | Learn Wasmtime` : about.title[lang];
 ---
 <!doctype html>
 <html lang={lang}>
@@ -34,14 +34,14 @@ const fullTitle = title ? `${title} | mini-wasmtime` : about.title[lang];
     <link rel="canonical" href={abs(lang)} />
     {translated && <link rel="alternate" hreflang="en" href={abs('en')} />}
     {translated && <link rel="alternate" hreflang="ko" href={abs('ko')} />}
-    <link rel="alternate" type="application/rss+xml" title="mini-wasmtime" href={href(lang, '/rss.xml')} />
+    <link rel="alternate" type="application/rss+xml" title="Learn Wasmtime" href={href(lang, '/rss.xml')} />
   </head>
   <body>
     <a class="skip" href="#main">{t.skip}</a>
     <header class="site">
-      <a class="name" href={href(lang, '/')}>mini-wasmtime</a>
+      <a class="name" href={href(lang, '/')}>learn-wasmtime</a>
       <nav>
-        <a href="https://github.com/dotcom07/mini-wasmtime">{t.code}</a>
+        <a href="https://github.com/dotcom07/learn-wasmtime">{t.code}</a>
         <a href={`https://dotcom07.github.io/${lang === 'ko' ? 'ko/' : ''}`}>{t.blog}</a>
         <a class="lang" href={href(other, translated ? path : '/')} hreflang={other} lang={other}>
           {other === 'ko' ? '한국어' : 'English'}

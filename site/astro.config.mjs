@@ -4,7 +4,7 @@ import sitemap from '@astrojs/sitemap';
 
 export default defineConfig({
   site: 'https://dotcom07.github.io',
-  base: '/mini-wasmtime',
+  base: '/learn-wasmtime',
   // MDX 5 inherits these two from Astro, but Astro 6.4 leaves them unset.
   integrations: [mdx({ gfm: true, smartypants: true }), sitemap()],
   image: { layout: 'constrained', responsiveStyles: true },
