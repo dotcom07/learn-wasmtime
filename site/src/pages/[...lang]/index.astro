@@ -1,0 +1,14 @@
+---
+import Base from '../../layouts/Base.astro';
+import Chapters from '../../components/Chapters.astro';
+import { series } from '../../series';
+import { langPaths, listPosts } from '../../site';
+export const getStaticPaths = langPaths;
+const { lang } = Astro.props;
+const { title, description } = series['wasmtime-internals'];
+---
+<Base lang={lang} path="/">
+  <h1>{title[lang]}</h1>
+  <p class="lead">{description[lang]}</p>
+  <Chapters id="wasmtime-internals" posts={await listPosts(lang)} lang={lang} topics />
+</Base>

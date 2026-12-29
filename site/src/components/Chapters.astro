@@ -1,0 +1,28 @@
+---
+import { series, type Series, type SeriesId } from '../series';
+import { findChapter, ui, type Lang, type Post } from '../site';
+interface Props { id: SeriesId; posts: Post[]; lang: Lang; topics?: boolean; current?: number }
+const { id, posts, lang, topics = false, current } = Astro.props;
+let n = 0;
+const groups = (series[id] as Series).groups.map((g) => ({
+  title: g.title,
+  start: n + 1,
+  chapters: g.chapters.map((c) => ({ ...c, post: findChapter(posts, id, ++n), part: n })),
+}));
+const roman = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+---
+<div class="chapters">
+  {groups.map((g, i) => (
+    <>
+      {g.title && <h3>{ui[lang].part} {roman[i]}. {g.title[lang]}</h3>}
+      <ol start={g.start}>
+        {g.chapters.map((c) => (
+          <li>
+            {c.post ? <a href={c.post.href} aria-current={c.part === current ? 'page' : undefined}>{c[lang]}</a> : <span class="planned">{c[lang]}</span>}
+            {topics && !!c.topics?.length && <ul>{c.topics.map((x) => <li>{x[lang]}</li>)}</ul>}
+          </li>
+        ))}
+      </ol>
+    </>
+  ))}
+</div>

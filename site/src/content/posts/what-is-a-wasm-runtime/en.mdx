@@ -1,0 +1,251 @@
+---
+title: What Does a WebAssembly Runtime Do?
+description: We'll run a two-instruction function with a tiny runtime of our own, and compare it with the Wasmtime source code.
+date: 2026-12-29
+category: computer-systems
+series: wasmtime-internals
+part: 1
+---
+
+import RunAdd from '../../../components/RunAdd.astro';
+
+In this series, we'll read the source code of Wasmtime, a WebAssembly runtime, and build a small runtime of our own along the way.
+
+Wasmtime is a large codebase. It has types like `Engine`, `Store`, `CodeMemory`, and `VMContext`, and it comes with its own compiler. To keep things simple, let's start by running a single function:
+
+```rust
+fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+```
+
+This function takes two integers and returns their sum. Normally, the Rust compiler translates it into machine code for the CPU. If we set the compile target to WebAssembly, it generates **Wasm code** like this instead:
+
+```wasm
+(func (param i32 i32) (result i32)
+  local.get 0
+  local.get 1
+  i32.add)
+```
+
+`local.get` pushes a parameter onto the stack, and `i32.add` pops two values and pushes the result.
+
+> **Note:** If you compile the function with optimizations, `local.get 1` comes before `local.get 0`. The order doesn't matter for addition, so we list the parameters in order to make the code easier to read.
+
+The CPU can't run this Wasm code directly, because it has no instruction called `local.get`. First, a **compiler** needs to translate the function into machine code. Then, a **runtime**, in the narrow sense, loads that machine code into memory and executes it. Wasmtime contains both, and the whole program is usually called a runtime.
+
+## What a runtime does
+
+A Wasm program contains more than functions. It can also have:
+
+- **Global variables**: values shared by multiple functions.
+- **Linear memory**: an array of bytes for data such as arrays and strings. The runtime allocates one for each program.
+- **Imported functions**: functions provided from outside, for things that Wasm can't do by itself, such as printing.
+
+The CPU doesn't know about any of these, so the runtime implements them with the features that the CPU and the OS provide:
+
+![The three jobs of a runtime. Functions become executable pages, global variables and linear memory become virtual memory, and imports and errors are handled with registers, the stack, and signals](./three-jobs.svg)
+
+*Left: what a Wasm program contains. Right: the CPU and OS features used to implement it.*
+
+We can divide the work into three parts:
+
+1. **Code**: translate Wasm functions into machine code and load it into executable memory.
+2. **State**: allocate and manage global variables and linear memory.
+3. **Calls**: call Wasm functions, return their results, and handle errors that happen while they run.
+
+<details>
+<summary>What are these called in Wasm and Wasmtime?</summary>
+
+Code, State, and Calls are names we use in this post to keep things simple. In the Wasm specification and the Wasmtime source code, you'll see these names instead:
+
+| This post | Wasm | Wasmtime |
+|---|---|---|
+| Code | function, module | `Module`, `CodeMemory` |
+| State | global, memory | `Store`, `Instance` |
+| Calls | import, trap | `Linker`, `Trap`, trampoline |
+
+</details>
+
+Our `add` function doesn't use memory or global variables, doesn't print anything, and can't fail. In this post, we'll only look at the Code part.
+
+## Writing the machine code
+
+Translating Wasm into machine code is the job of a compiler. We haven't looked at compilers yet, so let's translate `add` by hand. On ARM64, it takes only two instructions:
+
+```rust title="src/main.rs"
+const ADD: [u32; 2] = [
+    0x0b01_0000, // add w0, w0, w1
+    0xd65f_03c0, // ret
+];
+```
+
+Note that there is nothing here for `local.get`. In the ARM64 calling convention, the first two integer arguments are passed in the registers `w0` and `w1`, and the return value goes in `w0`. The arguments are already in registers when the function starts, so we don't need to load them.
+
+<details>
+<summary>Where does `0x0b010000` come from?</summary>
+
+Every ARM64 instruction is a 32-bit number. The bits are divided into fields, which specify the instruction and the registers it uses. This is `add w0, w0, w1`:
+
+![The 32 bits of add w0, w0, w1. Bits 31 to 21 specify the add instruction, bits 20 to 16 the second operand w1, bits 15 to 10 are 0 and not used here, bits 9 to 5 specify the first operand w0, and bits 4 to 0 the result register w0](./add-encoding.svg)
+
+*The first row shows bits 31 to 16, and the second row shows bits 15 to 0. Each group of 4 bits is one hexadecimal digit.*
+
+If we set all register numbers to 0, we get `0x0b000000`, which is `add w0, w0, w0`. We want `w1` as the second operand. Its register number is the green field, which starts at bit 16, so we add `1 << 16`:
+
+```text
+  0x0b000000    add w0, w0, w0
++ 0x00010000    1 << 16
+------------
+  0x0b010000    add w0, w0, w1
+```
+
+To use `w2` instead of `w1`, we would add `2 << 16` and get `0x0b020000`.
+
+</details>
+
+## Allocating executable memory
+
+Can we just jump to the address of `ADD`? No. `ADD` is data, and modern operating systems don't allow a program to execute its data. We need to allocate a chunk of memory and ask the OS to make it executable.
+
+First, allocate the memory with `mmap`:
+
+```rust title="src/main.rs"
+// 1. Allocate a readable and writable page.
+let page = libc::mmap(
+    ptr::null_mut(),
+    len,
+    libc::PROT_READ | libc::PROT_WRITE,
+    libc::MAP_PRIVATE | libc::MAP_ANON,
+    -1,
+    0,
+);
+```
+
+`mmap` allocates memory in units of pages. Here, we ask for a page that is readable and writable, but not executable.
+
+Next, copy the machine code into the page:
+
+```rust
+// 2. Copy the machine code into the page.
+ptr::copy_nonoverlapping(code.as_ptr(), page.cast(), code.len());
+// 3. Clear stale contents from the instruction cache.
+sys_icache_invalidate(page, len);
+```
+
+Why do we need `sys_icache_invalidate`? An ARM64 CPU has separate caches for data and instructions. We wrote the machine code as data, so the instruction cache may still hold old contents for the same address. This function clears them, so that the CPU fetches the code we just wrote.
+
+Lastly, change the permissions of the page with `mprotect`:
+
+```rust
+// 4. Change the permissions from read-write to read-execute.
+if libc::mprotect(page, len, libc::PROT_READ | libc::PROT_EXEC) != 0 {
+    return Err(io::Error::last_os_error());
+}
+```
+
+The page is now executable, but no longer writable. We could keep both permissions, but that would be a security hole: if an attacker can write to the page, they can run any code they like. This is why runtimes such as Wasmtime never keep a page both writable and executable.
+
+In our code, these four steps are in a function called `publish`. It returns the address of the page.
+
+## Calling the function
+
+Now we have the address of the machine code. To call it from Rust, we need to cast it to a function pointer:
+
+```rust title="src/main.rs"
+fn call_add(code: *const c_void, a: i32, b: i32) -> i32 {
+    // The compiler cannot check that this type matches the machine code.
+    let add: extern "C" fn(i32, i32) -> i32 = unsafe { mem::transmute(code) };
+    add(a, b)
+}
+```
+
+`extern "C"` tells Rust to use the calling convention we saw earlier, so `a` is passed in `w0` and `b` in `w1`.
+
+Be careful with `transmute`. If the type is wrong, the compiler doesn't report an error. The program just returns a wrong value or crashes.
+
+Let's try it:
+
+```text
+$ cargo run
+code at 0x100ea0000
+2 + 3 = 5
+```
+
+It works! The CPU executed the two instructions we wrote by hand.
+
+## What happens without mprotect?
+
+Is `mprotect` really necessary? Let's remove it and run the program again:
+
+```text
+$ cargo run
+code at 0x1022bc000
+zsh: bus error  cargo run
+```
+
+The program crashed, even though the machine code and its address are both correct. When the CPU fetches an instruction, it checks whether the page is executable. If it isn't, the CPU raises an exception, and the OS terminates the program.
+
+You can step through both cases below. Run it to the end first, then check "Leave out mprotect" and run it again.
+
+<RunAdd lang="en" />
+
+That's our first runtime. It is only about 60 lines, but it already does the most basic job of a runtime: **it loads machine code into memory and executes it**.
+
+## How Wasmtime does it
+
+Now let's look at the Wasmtime source code. It does the same thing in almost the same way.
+
+In Wasmtime, compiled code is managed by a type called `CodeMemory`. It also has a function called [`publish`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/wasmtime/src/runtime/code_memory.rs#L427-L487), which makes the whole memory read-only and then makes the machine code executable.
+
+The second part is done by [`make_executable`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/wasmtime/src/runtime/vm/sys/unix/mmap.rs#L139-L191). It clears the instruction cache and then calls `mprotect`, in the same order as steps 3 and 4 in our code. On macOS, it even uses the same function, [`sys_icache_invalidate`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/jit-icache-coherence/src/libc/aarch64_apple.rs).
+
+To call a function, [`array_call_native`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/wasmtime/src/runtime/vm/vmcontext.rs#L879-L900) casts an address to a function pointer, just like our `call_add`.
+
+### The generated machine code
+
+Next, let's see what machine code Wasmtime generates for `add`. This is the disassembly from Wasmtime 52.0.1 on an M4 Pro:
+
+```asm
+stp x29, x30, [sp, #-0x10]!
+mov x29, sp
+add w2, w4, w5
+ldp x29, x30, [sp], #0x10
+ret
+```
+
+We can see an `add` instruction in the middle, but it reads `w4` and `w5` instead of `w0` and `w1`. This is because Wasmtime uses `x2` and `x3` for two pointers called `vmctx`. They point to the data that a function may need while it runs, such as globals and memories. `add` doesn't need them, but Wasmtime passes them to every Wasm function. The actual arguments come after them, in `w4` and `w5`.
+
+### 47 instructions for one addition
+
+Wasmtime doesn't call this function directly. It goes through a small piece of generated code called a *trampoline*. I counted the instructions that are executed when we call `add` once:
+
+![Instructions executed for one call to add: 27 before the function, 5 in the function, and 15 after it returns](./one-add.svg)
+
+*Each box is one instruction. The green one is the `add`.*
+
+47 instructions are executed, and only one of them does the addition. What are the other 46 for?
+
+Most of them save registers to the stack and restore them. Three of them are different: they store the stack pointer, the frame pointer, and the address to jump to when an error happens. In the source code, these fields are called `last_wasm_entry_sp`, `last_wasm_entry_fp`, and `last_wasm_entry_trap_handler`.
+
+With these values, Wasmtime can return to the caller even if a Wasm function fails in the middle. Our runtime doesn't save anything, so an error in the function would crash the whole program.
+
+## What's next
+
+In this post, we allocated memory with `mmap`, copied machine code into it, made it executable with `mprotect`, and called it. We also saw that Wasmtime uses the same steps, and adds `vmctx` and error handling on top of them.
+
+Our runtime can only run `add`. In the following posts, we'll take one program at a time that it can't run yet, and implement the feature that the program needs. We'll use the same names as Wasmtime wherever possible.
+
+| Program | Why we can't run it yet | What we'll implement | Part |
+|---|---|---|---|
+| `mul_add` | We can't write machine code by hand every time | A compiler, Cranelift | 2 |
+| Two copies of `counter` | We can't store a value, or keep the two values separate | `Engine`, `Module`, `Store`, `Instance` | 3 |
+| `counter`, loaded 10,000 times | We never free the memory we allocate | `CodeMemory` | 4 |
+| `fib` | We can only call functions with two arguments, and there are no branches or recursive calls | Trampolines | 5 |
+| `apply` | The function to call is decided at runtime | `VMContext`, tables | 6 |
+| `sum` | There is no memory to store an array in | Linear memory, guard pages | 7 |
+| `div` | Division by zero must raise an error without crashing the runtime | Traps | 8 |
+
+The last one is harder than it looks. In Wasm, division by zero must be an error, but the ARM64 instruction `sdiv` simply returns 0. The runtime needs to check for it explicitly.
+
+In the next post, we'll read a real `.wasm` file and generate the two instructions automatically.

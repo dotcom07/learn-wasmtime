@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 268" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .t { fill: #1b1f21; } .m { fill: #5b6467; font-size: 13px; } .b { fill: #f4f5f3; stroke: #7c8587; }
+    .r { fill: #0a6a55; } .rt { fill: #fff; font-weight: 600; } .l { stroke: #0a6a55; stroke-width: 1.5; } .h { fill: #0a6a55; }
+    @media (prefers-color-scheme: dark) {
+      .t { fill: #dfe3e2; } .m { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r, .h { fill: #6cc7ad; } .rt { fill: #15181a; } .l { stroke: #6cc7ad; }
+    }
+  </style>
+  <g class="m" text-anchor="middle"><text x="70" y="18">Wasm program</text><text x="230" y="18">runtime</text><text x="390" y="18">CPU and OS</text></g>
+  <rect class="b" x="5" y="30" width="130" height="64"/><text class="t" x="70" y="67" text-anchor="middle">functions</text><rect class="r" x="175" y="30" width="110" height="64"/><text class="rt" x="230" y="67" text-anchor="middle">Code</text><rect class="b" x="325" y="30" width="130" height="64"/><text class="t" x="390" y="58" text-anchor="middle">executable</text><text class="t" x="390" y="76" text-anchor="middle">pages</text><path class="l" d="M137 62h28M287 62h28"/><path class="h" d="M164 57v10l8-5zM314 57v10l8-5z"/>
+  <rect class="b" x="5" y="114" width="130" height="64"/><text class="t" x="70" y="142" text-anchor="middle">global variables,</text><text class="t" x="70" y="160" text-anchor="middle">linear memory</text><rect class="r" x="175" y="114" width="110" height="64"/><text class="rt" x="230" y="151" text-anchor="middle">State</text><rect class="b" x="325" y="114" width="130" height="64"/><text class="t" x="390" y="142" text-anchor="middle">virtual</text><text class="t" x="390" y="160" text-anchor="middle">memory</text><path class="l" d="M137 146h28M287 146h28"/><path class="h" d="M164 141v10l8-5zM314 141v10l8-5z"/>
+  <rect class="b" x="5" y="198" width="130" height="64"/><text class="t" x="70" y="226" text-anchor="middle">imports,</text><text class="t" x="70" y="244" text-anchor="middle">errors</text><rect class="r" x="175" y="198" width="110" height="64"/><text class="rt" x="230" y="235" text-anchor="middle">Calls</text><rect class="b" x="325" y="198" width="130" height="64"/><text class="t" x="390" y="226" text-anchor="middle">registers,</text><text class="t" x="390" y="244" text-anchor="middle">stack, signals</text><path class="l" d="M137 230h28M287 230h28"/><path class="h" d="M164 225v10l8-5zM314 225v10l8-5z"/>
+</svg>

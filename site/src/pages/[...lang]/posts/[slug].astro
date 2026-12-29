@@ -1,0 +1,110 @@
+---
+import { render } from 'astro:content';
+import Base from '../../../layouts/Base.astro';
+import Chapters from '../../../components/Chapters.astro';
+import { chapters, series } from '../../../series';
+import { allPosts, findChapter, formatDate, href, listPosts, ui } from '../../../site';
+
+export async function getStaticPaths() {
+  const posts = await allPosts();
+  return posts.map((post) => ({
+    params: { lang: post.lang === 'ko' ? 'ko' : undefined, slug: post.slug },
+    props: { post, translated: posts.some((p) => p.slug === post.slug && p.lang !== post.lang) },
+  }));
+}
+const { post, translated } = Astro.props;
+const { lang, slug } = post;
+const { title, description, date, category, series: id, part, draft } = post.entry.data;
+const t = ui[lang];
+const { Content, headings } = await render(post.entry);
+const toc = headings.filter((h) => h.depth === 2 || h.depth === 3);
+const posts = await listPosts(lang);
+const near = id && part
+  ? [part - 1, part + 1].map((n) => ({ n, chapter: chapters(id)[n - 1], post: findChapter(posts, id, n), label: n < part ? t.prev : t.next }))
+  : [];
+---
+<Base lang={lang} title={title} description={description} path={`/posts/${slug}/`} translated={translated}>
+  <div class:list={['doc', { 'in-series': id }]}>
+    <div class="bar">
+      {id && (
+        <details class="menu">
+          <summary>{t.menu}</summary>
+          <nav aria-label={series[id].title[lang]}>
+            <a class="title" href={href(lang, '/')}>{series[id].title[lang]}</a>
+            <Chapters id={id} posts={posts} lang={lang} current={part} />
+          </nav>
+        </details>
+      )}
+      {toc.length > 0 && (
+        <details class="toc">
+          <summary>{t.contents}</summary>
+          <nav aria-label={t.contents}>
+            <strong>{t.contents}</strong>
+            <ul>{toc.map((h) => <li class={`d${h.depth}`}><a href={`#${h.slug}`}>{h.text}</a></li>)}</ul>
+          </nav>
+        </details>
+      )}
+    </div>
+    <script is:inline>
+      // Runs before the first paint: the panels stay open where there is a column for them.
+      for (const [selector, width] of [['.menu', '60rem'], ['.toc', '80rem']]) {
+        const panel = document.querySelector(selector);
+        const wide = matchMedia(`(min-width: ${width})`);
+        const sync = () => { if (panel) panel.open = wide.matches; };
+        sync();
+        wide.addEventListener('change', sync);
+      }
+    </script>
+    <article>
+      <header class="post">
+        <p class="kicker">
+          {id ? <a href={href(lang, '/')}>{series[id].title[lang]}, {part}/{chapters(id).length}</a> : t.categories[category]}
+        </p>
+        <h1>{title}</h1>
+        <p class="lead">{description}</p>
+        <small>
+          <time datetime={date.toISOString().slice(0, 10)}>{formatDate(date, lang)}</time>
+          {draft && <span class="badge">{t.draft}</span>}
+        </small>
+      </header>
+      <div class="prose"><Content /></div>
+      {near.length > 0 && (
+        <nav class="near" aria-label={t.series}>
+          {near.map(({ n, chapter, post, label }) =>
+            post ? <a href={post.href}><small>{label}</small>{n}. {post.entry.data.title}</a>
+            : chapter ? <span><small>{label} ({t.planned})</small>{n}. {chapter[lang]}</span>
+            : <span hidden></span>)}
+        </nav>
+      )}
+    </article>
+  </div>
+</Base>
+
+<script>
+  // Mark the section being read.
+  const links = [...document.querySelectorAll<HTMLAnchorElement>('.toc li a')];
+  const headings = links.map((link) => document.getElementById(decodeURIComponent(link.hash.slice(1)))!);
+  const mark = () => {
+    const atEnd = innerHeight + scrollY >= document.documentElement.scrollHeight - 2;
+    const current = atEnd ? headings.length - 1 : headings.findLastIndex((h) => h.getBoundingClientRect().top < 120);
+    links.forEach((link, i) => link.toggleAttribute('aria-current', i === current));
+  };
+  addEventListener('scroll', mark, { passive: true });
+  mark();
+
+  // In the narrow layout a panel covers the text, so close it once it has done its job.
+  const panels = [...document.querySelectorAll<HTMLDetailsElement>('.bar details')];
+  const floating = (panel: HTMLDetailsElement) => getComputedStyle(panel.querySelector('nav')!).position === 'absolute';
+  const close = (keep?: Element | null) => panels.forEach((panel) => {
+    if (panel !== keep && panel.open && floating(panel)) panel.open = false;
+  });
+  addEventListener('click', (event) => {
+    const target = event.target as Element;
+    close(target.closest('nav a') ? null : target.closest('.bar details'));
+  });
+  addEventListener('keydown', (event) => { if (event.key === 'Escape') close(); });
+
+  const menu = document.querySelector('.menu nav');
+  const here = menu?.querySelector<HTMLElement>('[aria-current]');
+  if (menu && here && !floating(panels[0])) menu.scrollTop = here.offsetTop - menu.clientHeight / 2;
+</script>
