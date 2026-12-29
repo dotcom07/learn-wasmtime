@@ -7,11 +7,14 @@ use std::{io, mem, ptr};
 #[cfg(not(all(target_arch = "aarch64", target_os = "macos")))]
 compile_error!("this program contains ARM64 machine code and runs on Apple silicon Macs only");
 
+/// Stands in for a Wasm compiler. Returns the machine code for
 /// `(func (param i32 i32) (result i32) local.get 0 local.get 1 i32.add)`
-const ADD: [u32; 2] = [
-    0x0b01_0000, // add w0, w0, w1
-    0xd65f_03c0, // ret
-];
+fn compile_add() -> Vec<u32> {
+    vec![
+        0x0b01_0000, // add w0, w0, w1
+        0xd65f_03c0, // ret
+    ]
+}
 
 unsafe extern "C" {
     fn sys_icache_invalidate(start: *mut c_void, len: usize);
@@ -47,13 +50,13 @@ fn publish(code: &[u32]) -> io::Result<*const c_void> {
 }
 
 fn call_add(code: *const c_void, a: i32, b: i32) -> i32 {
-    // The compiler cannot check that this type matches the machine code.
+    // The Rust compiler cannot check that this type matches the machine code.
     let add: extern "C" fn(i32, i32) -> i32 = unsafe { mem::transmute(code) };
     add(a, b)
 }
 
 fn main() -> io::Result<()> {
-    let code = publish(&ADD)?;
+    let code = publish(&compile_add())?;
     println!("code at {code:p}");
     println!("2 + 3 = {}", call_add(code, 2, 3));
     Ok(())
@@ -61,7 +64,7 @@ fn main() -> io::Result<()> {
 
 #[test]
 fn add_wraps_like_wasm() {
-    let code = publish(&ADD).unwrap();
+    let code = publish(&compile_add()).unwrap();
     assert_eq!(call_add(code, 2, 3), 5);
     assert_eq!(call_add(code, i32::MAX, 1), i32::MIN);
 }
