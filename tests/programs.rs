@@ -1,6 +1,8 @@
 //! Each program in `programs/` must do what the series says it does.
 //! The real Wasmtime is the judge.
 
+mod common;
+
 use std::future::Future;
 use std::pin::{Pin, pin};
 use std::sync::{Arc, Mutex};
@@ -220,4 +222,35 @@ fn list_forgets_its_nodes() {
     assert_eq!(call::<_, i32>(&mut s, &i, "sum", ()).unwrap(), 6);
     call::<_, ()>(&mut s, &i, "clear", ()).unwrap();
     assert_eq!(call::<_, i32>(&mut s, &i, "sum", ()).unwrap(), 0);
+}
+
+#[test]
+fn calc_survives_bad_expressions() {
+    let input = "(1 + 2) * 3\n1 / 0\n2 +\n7 - 10 / 4 - 100\n";
+    assert_eq!(
+        common::run(&common::build("calc"), &["run"; 4], input),
+        "9\nwasm trap: wasm `unreachable` instruction executed\n\
+         wasm trap: wasm `unreachable` instruction executed\n-95\n"
+    );
+}
+
+#[test]
+fn life_moves_a_glider() {
+    let mut calls = vec!["set 1 0", "set 2 1", "set 0 2", "set 1 2", "set 2 2"];
+    calls.extend(["run"; 4]);
+    let output = common::run(&common::build("life"), &calls, "");
+    let grid: Vec<&str> = output.lines().skip(3 * 20).collect();
+    let row = |start: &str| format!("{start:.<40}");
+    let glider = [".", "..#", "...#", ".###", "."].map(row);
+    assert_eq!(grid[..5], glider);
+    assert_eq!(grid.len(), 20);
+}
+
+#[test]
+fn bf_runs_nested_loops() {
+    let input = "++++++++[>++++[>++<-]>+<<-]>>.+.\n>++[<+++++>-]<.\n";
+    assert_eq!(
+        common::run(&common::build("bf"), &["run"; 2], input),
+        "HI\n"
+    );
 }

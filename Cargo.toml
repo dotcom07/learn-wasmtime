@@ -9,3 +9,9 @@ libc = "0.2"
 [dev-dependencies]
 wasmtime = "=52.0.1"
 wasmtime-wasi = "=52.0.1"
+wat = "1"
+
+# `cargo play` runs the missions.
+[[test]]
+name = "play"
+harness = false

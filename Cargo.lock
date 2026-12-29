@@ -862,6 +862,7 @@ dependencies = [
  "libc",
  "wasmtime",
  "wasmtime-wasi",
+ "wat",
 ]
 
 [[package]]

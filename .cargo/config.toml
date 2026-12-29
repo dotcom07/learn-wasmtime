@@ -1,0 +1,2 @@
+[alias]
+play = "test -q --test play"
