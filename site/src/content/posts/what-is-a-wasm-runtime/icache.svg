@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 286" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .k { fill: #1b1f21; font-weight: 600; } .m { fill: #5b6467; font-size: 13px; } .c, .p { font: 13px ui-monospace, Menlo, Consolas, monospace; } .c, .p { fill: #1b1f21; }
+    .b { fill: #f4f5f3; stroke: #7c8587; } .u { fill: none; stroke: #7c8587; stroke-dasharray: 4 3; }
+    .r { fill: #0a6a55; stroke: #0a6a55; } .rt { fill: #fff; } .a { fill: #0a6a55; font-weight: 600; } .l { stroke: #0a6a55; stroke-width: 1.5; } .h { fill: #0a6a55; }
+    .o { fill: #f6dcd6; stroke: #a82c16; } .ot { fill: #a82c16; font-size: 13px; }
+    @media (prefers-color-scheme: dark) {
+      .k, .c, .p { fill: #dfe3e2; } .m { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r { fill: #6cc7ad; stroke: #6cc7ad; } .rt { fill: #15181a; } .a, .h { fill: #6cc7ad; } .l { stroke: #6cc7ad; }
+      .o { fill: #55271f; stroke: #f0907c; } .ot { fill: #f0907c; }
+    }
+  </style>
+  <text class="k" x="14" y="18">data cache</text><text class="k" x="240" y="18">instruction cache</text>
+  <text class="m" x="14" y="46">After the copy</text>
+  <rect class="r" x="14" y="54" width="206" height="52"/><text class="c rt" x="28" y="76">add w0, w0, w1</text><text class="c rt" x="28" y="96">ret</text>
+  <rect class="o" x="240" y="54" width="206" height="52"/><text class="ot" x="254" y="85">old contents</text>
+  <text class="m" x="14" y="134">After sys_icache_invalidate</text>
+  <rect class="r" x="14" y="142" width="206" height="52"/><text class="c rt" x="28" y="164">add w0, w0, w1</text><text class="c rt" x="28" y="184">ret</text>
+  <rect class="u" x="240" y="142" width="206" height="52"/><text class="m" x="254" y="173">empty</text>
+  <text class="m" x="14" y="222">When the CPU executes the page</text>
+  <rect class="r" x="14" y="230" width="206" height="52"/><text class="c rt" x="28" y="252">add w0, w0, w1</text><text class="c rt" x="28" y="272">ret</text>
+  <rect class="r" x="240" y="230" width="206" height="52"/><text class="c rt" x="254" y="252">add w0, w0, w1</text><text class="c rt" x="254" y="272">ret</text>
+</svg>

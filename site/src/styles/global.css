@@ -160,3 +160,19 @@ small { color: var(--muted); font-size: 0.85rem; }
 .prose :is(h2, h3) { scroll-margin-top: 4.5rem; }
 /* Hangul has no true italic; the browser would only slant it. */
 .prose em:lang(ko) { font-style: normal; }
+
+/* Figures that move one step at a time: CompileAdd and RunAdd. */
+.stepper { margin: 2rem 0; padding-block: 1.25rem; border-block: 1px solid var(--rule); font-family: var(--ui); font-size: 0.92rem; }
+.stepper form { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 1.5rem; }
+.stepper button { font: inherit; padding: 0.3rem 0.9rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; }
+.stepper button:disabled { opacity: 0.45; cursor: default; }
+.stepper [data-step] { margin-left: 0.6rem; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stepper .machine { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin-top: 1.25rem; }
+.stepper table { display: table; border-collapse: collapse; font-size: 0.9rem; }
+.stepper caption { text-align: left; padding-bottom: 0.4rem; }
+.stepper caption span, .stepper td, .stepper th { font-family: var(--mono); }
+.stepper caption span { margin-left: 0.4rem; color: var(--accent); font-weight: 700; }
+.stepper th, .stepper td { height: 2.1rem; padding: 0.2rem 0.6rem; border: 1px solid var(--rule); white-space: pre; vertical-align: middle; }
+.stepper th { width: 3rem; color: var(--muted); font-weight: 400; }
+.stepper :is(.at > td, .new) { background: light-dark(#d9ebe5, #21423a); }
+.stepper p { min-height: 3.3em; margin: 1rem 0 0; }

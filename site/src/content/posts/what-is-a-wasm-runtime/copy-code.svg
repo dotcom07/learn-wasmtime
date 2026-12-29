@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 342" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .k { fill: #1b1f21; font-weight: 600; } .m { fill: #5b6467; font-size: 13px; } .c, .p { font: 13px ui-monospace, Menlo, Consolas, monospace; } .c, .p { fill: #1b1f21; }
+    .b { fill: #f4f5f3; stroke: #7c8587; } .u { fill: none; stroke: #7c8587; stroke-dasharray: 4 3; }
+    .r { fill: #0a6a55; stroke: #0a6a55; } .rt { fill: #fff; } .a { fill: #0a6a55; font-weight: 600; } .l { stroke: #0a6a55; stroke-width: 1.5; } .h { fill: #0a6a55; }
+    .o { fill: #f6dcd6; stroke: #a82c16; } .ot { fill: #a82c16; font-size: 13px; }
+    @media (prefers-color-scheme: dark) {
+      .k, .c, .p { fill: #dfe3e2; } .m { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r { fill: #6cc7ad; stroke: #6cc7ad; } .rt { fill: #15181a; } .a, .h { fill: #6cc7ad; } .l { stroke: #6cc7ad; }
+      .o { fill: #55271f; stroke: #f0907c; } .ot { fill: #f0907c; }
+    }
+  </style>
+  <text class="m" x="414" y="16" text-anchor="end">permission</text>
+  <rect class="b" x="30" y="26" width="346" height="34"/><text class="k" x="44" y="48">stack</text><text class="p" x="390" y="48">rw-</text>
+  <rect class="u" x="30" y="60" width="346" height="150"/><text class="m" x="44" y="79">unused</text>
+  <rect class="r" x="30" y="90" width="346" height="60"/><text class="rt" x="44" y="125" font-weight="600">page</text><g xml:space="preserve"><text class="c rt" x="136" y="115">0x0b01_0000  add w0, w0, w1</text><text class="c rt" x="136" y="137">0xd65f_03c0  ret</text></g><text class="p a" x="390" y="125">rw-</text>
+  <path class="l" d="M240 208v-46"/><path class="h" d="M235 163h10l-5-9z"/><text class="k" x="252" y="186">copy</text>
+  <rect class="b" x="30" y="210" width="346" height="60"/><text class="k" x="44" y="245">heap</text><g xml:space="preserve"><text class="c" x="136" y="235">0x0b01_0000  add w0, w0, w1</text><text class="c" x="136" y="257">0xd65f_03c0  ret</text></g><text class="p" x="390" y="245">rw-</text>
+  <rect class="b" x="30" y="270" width="346" height="34"/><text class="k" x="44" y="292">data, bss</text><text class="p" x="390" y="292">rw-</text>
+  <rect class="b" x="30" y="304" width="346" height="34"/><text class="k" x="44" y="326">text (code)</text><text class="p" x="390" y="326">r-x</text>
+</svg>

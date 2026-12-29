@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 174" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .t, .rt, .m { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 13px; } .k { font-weight: 600; } .n { font-size: 13px; }
+    .t, .k { fill: #1b1f21; } .m, .n { fill: #5b6467; } .b { fill: #f4f5f3; stroke: #7c8587; }
+    .r { fill: #0a6a55; stroke: #0a6a55; } .rt { fill: #fff; } .l { stroke: #0a6a55; stroke-width: 1.5; } .h { fill: #0a6a55; }
+    @media (prefers-color-scheme: dark) {
+      .t, .k { fill: #dfe3e2; } .m, .n { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r { fill: #6cc7ad; stroke: #6cc7ad; } .h { fill: #6cc7ad; } .rt { fill: #15181a; } .l { stroke: #6cc7ad; }
+    }
+  </style>
+  <text class="k" x="127" y="20" text-anchor="middle">caller</text>
+  <text class="k" x="391" y="88" text-anchor="middle">add</text>
+  <text class="m" x="56" y="54" text-anchor="end">0x4000</text><rect class="b" x="63" y="32" width="128" height="34"/><text class="t" x="127" y="54" text-anchor="middle">mov w0, #2</text>
+  <text class="m" x="56" y="88" text-anchor="end">0x4004</text><rect class="b" x="63" y="66" width="128" height="34"/><text class="t" x="127" y="88" text-anchor="middle">mov w1, #3</text>
+  <text class="m" x="56" y="122" text-anchor="end">0x4008</text><rect class="b" x="63" y="100" width="128" height="34"/><text class="t" x="127" y="122" text-anchor="middle">bl 0x8000</text>
+  <text class="m" x="56" y="156" text-anchor="end">0x400c</text><rect class="b" x="63" y="134" width="128" height="34"/><text class="t" x="127" y="156" text-anchor="middle">next</text>
+  <text class="m" x="320" y="122" text-anchor="end">0x8000</text><rect class="r" x="327" y="100" width="128" height="34"/><text class="rt" x="391" y="122" text-anchor="middle">add w0, w0, w1</text>
+  <text class="m" x="320" y="156" text-anchor="end">0x8004</text><rect class="b" x="327" y="134" width="128" height="34"/><text class="t" x="391" y="156" text-anchor="middle">ret</text>
+  <path class="l" d="M193 117h64"/><path class="h" d="M257 112v10l8-5z"/><text class="n" x="228" y="110" text-anchor="middle">call</text>
+  <path class="l" d="M201 151h64"/><path class="h" d="M201 146v10l-8-5z"/><text class="n" x="232" y="168" text-anchor="middle">return</text>
+</svg>

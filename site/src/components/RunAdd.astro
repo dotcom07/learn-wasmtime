@@ -4,13 +4,13 @@ import type { Lang } from '../site';
 const { lang = 'en' } = Astro.props as { lang?: Lang };
 const t = {
   en: {
-    back: 'Back', next: 'Next', skip: 'Leave out mprotect', step: 'Step', page: 'Page', cpu: 'CPU', none: 'not mapped',
+    back: 'Back', next: 'Next', skip: 'Leave out mprotect', step: 'Step', memory: 'Memory of our runtime', cpu: 'CPU', none: 'not mapped', freed: 'freed',
     steps: [
-      'The two instructions are data in our program. No page has been allocated yet.',
-      'mmap: allocates a page that is readable and writable. It is filled with zeros.',
-      'copy: the page now contains the machine code, but it is not executable.',
+      'The machine code is in a Vec on the heap. The page has not been allocated yet.',
+      'mmap: allocates a new page, separate from the heap. It is readable and writable, and filled with zeros.',
+      'copy: the machine code is copied from the heap into the page. The page is not executable yet.',
       'mprotect: the page is now executable, and no longer writable.',
-      'call: the arguments are passed in w0 and w1, and pc points to our page.',
+      'call: the arguments are passed in w0 and w1, and pc points to the page. The Vec was freed when publish returned, but the copy is still in the page.',
       'add: the CPU adds w1 to w0, and pc moves to the next instruction.',
       'ret: pc returns to our program. The return value is in w0.',
     ],
@@ -18,22 +18,22 @@ const t = {
     fault: 'call: pc points to a page that is not executable. The CPU raises an exception, and macOS terminates the program with SIGBUS.',
   },
   ko: {
-    back: '이전', next: '다음', skip: 'mprotect 빼기', step: '단계', page: '페이지', cpu: 'CPU', none: '할당 전',
+    back: '이전', next: '다음', skip: 'mprotect 빼기', step: '단계', memory: '우리 런타임의 메모리', cpu: 'CPU', none: '할당 전', freed: '해제됨',
     steps: [
-      '명령어 두 개는 아직 프로그램 안에 데이터로만 있습니다. 메모리는 할당하지 않았습니다.',
-      'mmap: 페이지를 하나 할당받습니다. 읽기와 쓰기만 가능하고, 내용은 모두 0입니다.',
-      '복사: 페이지에 기계어를 복사했습니다. 아직 실행 권한은 없습니다.',
-      'mprotect: 실행 권한이 생기고 쓰기 권한은 없어졌습니다.',
-      '호출: w0과 w1에 인자를 넣고, pc가 페이지의 시작 주소로 바뀝니다.',
+      '기계어는 heap에 있는 Vec에 들어 있습니다. page는 아직 할당하지 않았습니다.',
+      'mmap: heap과는 별개인 page를 새로 할당받습니다. 읽기와 쓰기만 가능하고, 내용은 모두 0입니다.',
+      '복사: heap에 있는 기계어를 page에 복사했습니다. 아직 실행 권한은 없습니다.',
+      'mprotect: page에 실행 권한이 생기고 쓰기 권한은 없어졌습니다.',
+      '호출: w0과 w1에 인자를 넣고, pc가 page의 시작 주소로 바뀝니다. heap의 Vec은 publish가 끝날 때 해제되었지만, page에 복사한 기계어는 그대로 있습니다.',
       'add: w0에 w1을 더합니다. pc는 다음 명령어를 가리킵니다.',
       'ret: 함수가 리턴합니다. 리턴값은 w0에 들어 있습니다.',
     ],
-    kept: 'mprotect를 호출하지 않아서 페이지에 실행 권한이 없습니다.',
-    fault: '호출: pc가 실행 권한이 없는 페이지를 가리킵니다. CPU가 예외를 발생시키고, macOS는 SIGBUS로 프로그램을 종료시킵니다.',
+    kept: 'mprotect를 호출하지 않아서 page에 실행 권한이 없습니다.',
+    fault: '호출: pc가 실행 권한이 없는 page를 가리킵니다. CPU가 예외를 발생시키고, macOS는 SIGBUS로 프로그램을 종료시킵니다.',
   },
 }[lang];
 ---
-<figure class="run-add" data-text={JSON.stringify(t)}>
+<figure class="stepper run-add" data-text={JSON.stringify(t)}>
   <form>
     <span>
       <button type="button" name="back">{t.back}</button>
@@ -44,10 +44,14 @@ const t = {
   </form>
   <div class="machine">
     <table>
-      <caption>{t.page} <b data-perm>{t.none}</b></caption>
+      <caption>{t.memory}</caption>
       <tbody>
-        <tr data-row="0"><th scope="row">+0</th><td></td></tr>
-        <tr data-row="4"><th scope="row">+4</th><td></td></tr>
+        <tr data-row="0"><th scope="rowgroup" rowspan="2">page (mmap)<span data-perm>{t.none}</span></th><td>+0</td><td data-code></td></tr>
+        <tr data-row="4"><td>+4</td><td data-code></td></tr>
+      </tbody>
+      <tbody>
+        <tr><th scope="rowgroup" rowspan="2">heap<span>rw-</span></th><td>Vec[0]</td><td data-heap></td></tr>
+        <tr><td>Vec[1]</td><td data-heap></td></tr>
       </tbody>
     </table>
     <table>
@@ -75,14 +79,20 @@ const t = {
       const fault = skip.checked && step === 4;
       const executable = step >= 3 && !skip.checked;
       const pc = step === 4 ? 0 : step === 5 ? 4 : null;
-      const page = step === 0 ? ['', ''] : step === 1 ? ['00000000', '00000000'] : ['0b010000  add w0, w0, w1', 'd65f03c0  ret'];
+      const code = ['0x0b01_0000  // add w0, w0, w1', '0xd65f_03c0  // ret'];
+      const page = step === 0 ? ['', ''] : step === 1 ? ['0x0000_0000', '0x0000_0000'] : code;
+      // main drops the Vec as soon as publish returns.
+      const heap = step < 4 ? code : [text.freed, text.freed];
 
       $('[data-step]').textContent = `${text.step} ${step} / ${last}`;
       $('[data-perm]').textContent = step === 0 ? text.none : executable ? 'r-x' : 'rw-';
       figure.querySelectorAll<HTMLElement>('[data-row]').forEach((row, i) => {
-        row.querySelector('td')!.textContent = page[i];
+        const cell = row.querySelector('[data-code]')!;
+        cell.textContent = page[i];
+        cell.classList.toggle('new', step === 1 || step === 2);
         row.classList.toggle('at', pc === Number(row.dataset.row));
       });
+      figure.querySelectorAll('[data-heap]').forEach((cell, i) => { cell.textContent = heap[i]; });
       $('[data-pc]').textContent = pc === null ? 'main' : `+${pc}`;
       $('[data-w0]').textContent = step < 4 ? '–' : step === 4 ? '2' : '5';
       $('[data-w1]').textContent = step < 4 ? '–' : '3';
@@ -100,23 +110,12 @@ const t = {
 </script>
 
 <style is:global>
-  .run-add { margin: 2rem 0; padding-block: 1.25rem; border-block: 1px solid var(--rule); font-family: var(--ui); font-size: 0.92rem; }
-  .run-add form { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 1.5rem; }
-  .run-add button { font: inherit; padding: 0.3rem 0.9rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; }
-  .run-add button:disabled { opacity: 0.45; cursor: default; }
-  .run-add [data-step] { margin-left: 0.6rem; color: var(--muted); font-variant-numeric: tabular-nums; }
   .run-add input { accent-color: var(--accent); }
-  .run-add .machine { display: flex; flex-wrap: wrap; gap: 1rem 2rem; margin-top: 1.25rem; }
-  .run-add table { display: table; border-collapse: collapse; font-size: 0.9rem; }
   .run-add table:first-child { flex: 1 1 17rem; }
-  .run-add table:last-child { flex: 0 1 8rem; }
-  .run-add caption { text-align: left; padding-bottom: 0.4rem; }
-  .run-add caption b, .run-add td, .run-add th { font-family: var(--mono); }
-  .run-add caption b { margin-left: 0.4rem; color: var(--accent); }
-  .run-add th, .run-add td { height: 2.1rem; padding: 0.2rem 0.6rem; border: 1px solid var(--rule); white-space: pre; vertical-align: middle; }
-  .run-add th { width: 3rem; color: var(--muted); font-weight: 400; }
-  .run-add .at > * { background: light-dark(#d9ebe5, #21423a); }
-  .run-add.fault .at > * { background: light-dark(#f6dcd6, #55271f); }
-  .run-add.fault caption b { color: light-dark(#a82c16, #f0907c); }
-  .run-add p { min-height: 3.3em; margin: 1rem 0 0; }
+  .run-add table:last-child { flex: 0 1 8rem; align-self: flex-start; }
+  .run-add td { white-space: pre-wrap; }
+  .run-add th span { display: block; color: var(--accent); font-weight: 700; }
+  @media (max-width: 40rem) { .run-add :is([data-code], [data-heap]) { height: 3.6rem; } .run-add th { white-space: normal; } }
+  .run-add.fault .at > td { background: light-dark(#f6dcd6, #55271f); }
+  .run-add.fault [data-perm] { color: light-dark(#a82c16, #f0907c); }
 </style>

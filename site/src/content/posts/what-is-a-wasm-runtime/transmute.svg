@@ -1,0 +1,17 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 196" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .k { fill: #1b1f21; font-weight: 600; } .m { fill: #5b6467; font-size: 13px; } .c, .p { font: 13px ui-monospace, Menlo, Consolas, monospace; } .c, .p { fill: #1b1f21; }
+    .b { fill: #f4f5f3; stroke: #7c8587; } .u { fill: none; stroke: #7c8587; stroke-dasharray: 4 3; }
+    .r { fill: #0a6a55; stroke: #0a6a55; } .rt { fill: #fff; } .a { fill: #0a6a55; font-weight: 600; } .l { stroke: #0a6a55; stroke-width: 1.5; } .h { fill: #0a6a55; }
+    @media (prefers-color-scheme: dark) {
+      .k, .c, .p { fill: #dfe3e2; } .m { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r { fill: #6cc7ad; stroke: #6cc7ad; } .rt { fill: #15181a; } .a, .h { fill: #6cc7ad; } .l { stroke: #6cc7ad; }
+    }
+  </style>
+  <rect class="b" x="10" y="26" width="296" height="56"/><text class="c" x="20" y="48">code: *const c_void</text><text class="p a" x="20" y="70">0x100ea0000</text><text class="m" x="296" y="70" text-anchor="end">just an address</text>
+  <path class="l" d="M64 82v38"/><path class="h" d="M59 119h10l-5 9z"/><text class="k" x="78" y="111">transmute</text>
+  <rect class="b" x="10" y="130" width="296" height="56"/><text class="c" x="20" y="152">add: extern "C" fn(i32, i32) -&gt; i32</text><text class="p a" x="20" y="174">0x100ea0000</text><text class="m" x="296" y="174" text-anchor="end">a function we can call</text>
+  <text class="k" x="346" y="50">page</text><text class="p a" x="346" y="68">0x100ea0000</text>
+  <rect class="r" x="346" y="78" width="124" height="56"/><text class="c rt" x="354" y="101">add w0, w0, w1</text><text class="c rt" x="354" y="122">ret</text>
+  <path class="l" d="M306 54L340 90M306 158L340 122"/><path class="h" d="M346 96l-10.3-4.4 6.6-6.2zM346 116l-3.7 10.6-6.6-6.2z"/>
+</svg>

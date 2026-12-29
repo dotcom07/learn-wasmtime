@@ -1,0 +1,30 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 318" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .k { fill: #1b1f21; font-weight: 600; } .m, .rd { font-size: 13px; } .m { fill: #5b6467; } .p { fill: #1b1f21; font: 14px ui-monospace, Menlo, Consolas, monospace; }
+    .b { fill: #f4f5f3; stroke: #7c8587; } .u { fill: none; stroke: #7c8587; stroke-dasharray: 4 3; } .g { stroke: #7c8587; } .gh { fill: #7c8587; }
+    .r { fill: #0a6a55; stroke: #0a6a55; } .rt { fill: #fff; font-weight: 600; } .rd { fill: #fff; } .a { fill: #0a6a55; font-weight: 600; }
+    .l { stroke: #0a6a55; stroke-width: 1.5; } .h { fill: #0a6a55; }
+    @media (prefers-color-scheme: dark) {
+      .k, .p { fill: #dfe3e2; } .m { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r { fill: #6cc7ad; stroke: #6cc7ad; } .rt, .rd { fill: #15181a; } .a, .h { fill: #6cc7ad; } .l { stroke: #6cc7ad; }
+    }
+  </style>
+  <rect class="b" x="74" y="26" width="306" height="36"/>
+  <text class="k" x="88" y="49">kernel</text><text class="m" x="366" y="49" text-anchor="end">used by the OS</text><text class="p" x="394" y="49">---</text>
+  <rect class="b" x="74" y="62" width="306" height="36"/>
+  <text class="k" x="88" y="85">stack</text><text class="m" x="366" y="85" text-anchor="end">local variables</text><text class="p" x="394" y="85">rw-</text>
+  <rect class="u" x="74" y="98" width="306" height="72"/>
+  <text class="m" x="366" y="139" text-anchor="end">unused</text>
+  <rect class="b" x="74" y="170" width="306" height="36"/>
+  <text class="k" x="88" y="193">heap</text><text class="m" x="366" y="193" text-anchor="end">contents of a Vec</text><text class="p" x="394" y="193">rw-</text>
+  <rect class="b" x="74" y="206" width="306" height="36"/>
+  <text class="k" x="88" y="229">bss</text><text class="m" x="366" y="229" text-anchor="end">static variables that start at 0</text><text class="p" x="394" y="229">rw-</text>
+  <rect class="b" x="74" y="242" width="306" height="36"/>
+  <text class="k" x="88" y="265">data</text><text class="m" x="366" y="265" text-anchor="end">other static variables</text><text class="p" x="394" y="265">rw-</text>
+  <rect class="r" x="74" y="278" width="306" height="36"/>
+  <text class="rt" x="88" y="301">text (code)</text><text class="rd" x="366" y="301" text-anchor="end">functions</text><text class="p a" x="394" y="301">r-x</text>
+  <path class="l" d="M104 102v16M104 166v-16"/><path class="h" d="M99 118h10l-5 8zM99 150h10l-5-8z"/>
+  <text class="m" x="64" y="38" text-anchor="end">high</text><text class="m" x="64" y="310" text-anchor="end">low</text>
+  <path class="g" d="M52 290V56"/><path class="gh" d="M47 56h10l-5-8z"/><text class="m" x="42" y="175" text-anchor="middle" transform="rotate(-90 42 175)">address</text>
+  <text class="m" x="388" y="16">permission</text>
+</svg>
