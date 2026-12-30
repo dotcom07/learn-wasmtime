@@ -35,41 +35,6 @@ This function takes two integers and returns their sum. Normally, the Rust compi
 
 The CPU can't run this Wasm code directly, because it has no instruction called `local.get`. First, a **Wasm compiler** needs to translate the function into machine code. This is not the Rust compiler, which translated our Rust code into Wasm code. Then, a **runtime**, in the narrow sense, loads that machine code into memory and executes it. Wasmtime contains both, and the whole program is usually called a runtime.
 
-## What a runtime does
-
-A Wasm program contains more than functions. It can also have:
-
-- **Global variables**: values shared by multiple functions.
-- **Linear memory**: an array of bytes for data such as arrays and strings. The runtime allocates one for each program.
-- **Imported functions**: functions provided from outside, for things that Wasm can't do by itself, such as printing.
-
-The CPU doesn't know about any of these, so the runtime implements them with the features that the CPU and the OS provide:
-
-![The three jobs of a runtime. Functions become executable pages, global variables and linear memory become virtual memory, and imports and errors are handled with registers, the stack, and signals](./three-jobs.svg)
-
-*Left: what a Wasm program contains. Right: the CPU and OS features used to implement it.*
-
-We can divide the work into three parts:
-
-1. **Code**: translate Wasm functions into machine code and load it into executable memory.
-2. **State**: allocate and manage global variables and linear memory.
-3. **Calls**: call Wasm functions, return their results, and handle errors that happen while they run.
-
-<details>
-<summary>What are these called in Wasm and Wasmtime?</summary>
-
-Code, State, and Calls are names we use in this post to keep things simple. In the Wasm specification and the Wasmtime source code, you'll see these names instead:
-
-| This post | Wasm | Wasmtime |
-|---|---|---|
-| Code | function, module | `Module`, `CodeMemory` |
-| State | global, memory | `Store`, `Instance` |
-| Calls | import, trap | `Linker`, `Trap`, trampoline |
-
-</details>
-
-Our `add` function doesn't use memory or global variables, doesn't print anything, and can't fail. In this post, we'll only look at the Code part.
-
 ## Writing the machine code
 
 Wasmtime is a program too, and it is built long before we run a Wasm program like `add.wasm` with it. When Wasmtime is built, nobody knows which Wasm functions it will run. This is why Wasm code is translated into machine code **while Wasmtime is running**.
@@ -195,11 +160,18 @@ ptr::copy_nonoverlapping(code.as_ptr(), page.cast(), code.len());
 sys_icache_invalidate(page, len);
 ```
 
-Why do we need `sys_icache_invalidate`? An ARM64 CPU has separate caches for data and instructions. We copied the machine code as data, so the instruction cache may still hold old contents for the same address. This function clears them, so that the CPU fetches the machine code we just copied:
+`sys_icache_invalidate` clears the instruction cache, so that the CPU doesn't execute old instructions.
+
+<details>
+<summary>Why do we need to clear the instruction cache?</summary>
+
+An ARM64 CPU has separate caches for data and instructions. We copied the machine code as data, so the instruction cache may still hold old contents for the same address. This function clears them, so that the CPU fetches the machine code we just copied:
 
 ![The contents of the two caches. After the copy, the data cache has the machine code, but the instruction cache still has old contents. sys_icache_invalidate empties the instruction cache, and the CPU fetches the copied machine code when it executes the page](./icache.svg)
 
 *Without `sys_icache_invalidate`, the CPU may execute the old contents, shown in red.*
+
+</details>
 
 But wait, we said that the page needs to be executable. Why didn't we ask for that permission when we called `mmap`? We do it now. That is, we change the permissions of the page with `mprotect` after the copy:
 
@@ -318,8 +290,45 @@ The second part is done by [`make_executable`](https://github.com/bytecodeallian
 
 To call a function, [`array_call_native`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/wasmtime/src/runtime/vm/vmcontext.rs#L879-L900) casts an address to a function pointer, just like our `call_add`.
 
+## What else does a runtime do?
+
+Our runtime can now run `add`. Can it run other Wasm programs too? Not yet. This is because a Wasm program contains more than functions. It can also have:
+
+- **Global variables**: values shared by multiple functions.
+- **Linear memory**: an array of bytes for data such as arrays and strings. The runtime allocates one for each program.
+- **Imported functions**: functions provided from outside, for things that Wasm can't do by itself, such as printing.
+
+The CPU doesn't know about any of these, so the runtime implements them with the features that the CPU and the OS provide:
+
+![The three jobs of a runtime. Functions become executable pages, global variables and linear memory become virtual memory, and imports and errors are handled with registers, the stack, and signals](./three-jobs.svg)
+
+*Left: what a Wasm program contains. Right: the CPU and OS features used to implement it.*
+
+We can divide the work into three parts:
+
+1. **Code**: translate Wasm functions into machine code and load it into executable memory.
+2. **State**: allocate and manage global variables and linear memory.
+3. **Calls**: call Wasm functions, return their results, and handle errors that happen while they run.
+
+<details>
+<summary>What are these called in Wasm and Wasmtime?</summary>
+
+Code, State, and Calls are names we use in this post to keep things simple. In the Wasm specification and the Wasmtime source code, you'll see these names instead:
+
+| This post | Wasm | Wasmtime |
+|---|---|---|
+| Code | function, module | `Module`, `CodeMemory` |
+| State | global, memory | `Store`, `Instance` |
+| Calls | import, trap | `Linker`, `Trap`, trampoline |
+
+</details>
+
+In this post, we implemented the Code part. We also called `add`, but it doesn't use memory or global variables, doesn't print anything, and can't fail, so casting its address to a function pointer was enough.
+
+In the following posts, we'll implement State and Calls one by one. Each time, we'll run a program that our runtime can't run yet, such as one that uses a global variable or one that calls an imported function.
+
 ## Summary
 
-In this post, we allocated memory with `mmap`, copied machine code into it, made it executable with `mprotect`, and called it. We also saw that Wasmtime does the same in `publish` and `make_executable`.
+In this post, we allocated memory with `mmap`, copied machine code into it, made it executable with `mprotect`, and called it. We also saw that Wasmtime does the same in `publish` and `make_executable`. A runtime also manages global variables and linear memory, and handles imported functions and errors.
 
 We still write the machine code by hand. In the next post, we'll read a real `add.wasm` file and find the `add` function in it. After that, we'll write a small Wasm compiler that generates the machine code.
