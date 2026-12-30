@@ -29,7 +29,7 @@ const t = {
       'ret: 함수가 리턴합니다. 리턴값은 w0에 들어 있습니다.',
     ],
     kept: 'mprotect를 호출하지 않아서 page에 실행 권한이 없습니다.',
-    fault: '호출: pc가 실행 권한이 없는 page를 가리킵니다. CPU가 예외를 발생시키고, macOS는 SIGBUS로 프로그램을 종료시킵니다.',
+    fault: '호출: pc가 실행 권한이 없는 page를 가리킵니다. CPU가 exception을 발생시키고, macOS는 SIGBUS로 프로그램을 종료시킵니다.',
   },
 }[lang];
 ---
