@@ -1,0 +1,56 @@
+---
+import type { Lang } from '../site';
+
+const { lang = 'en' } = Astro.props as { lang?: Lang };
+const t = {
+  en: {
+    together: 'If the type and the code were together', apart: 'In a real .wasm file',
+    type: 'type', code: 'code', functions: 'function section', codes: 'code section',
+    unread: 'not read yet', read: 'already read',
+    alt: 'A file where add_ten calls add. If the type and the code of each function were together, the type of add would come after the code of add_ten, so it would not be read yet. In a real .wasm file, the function section has the types of add_ten and add, and the code section comes after it, so the type of add is already read.',
+    caption: 'In this file, add_ten calls add. The arrows point to the type of add, which we need to compile add_ten.',
+  },
+  ko: {
+    together: '타입과 코드를 모아 둔다면', apart: '실제 .wasm 파일',
+    type: '타입', code: '코드', functions: 'function 섹션', codes: 'code 섹션',
+    unread: '아직 읽지 않음', read: '이미 읽음',
+    alt: 'add_ten이 add를 호출하는 파일. 함수마다 타입과 코드를 모아 두면 add의 타입이 add_ten의 코드보다 뒤에 있어서 아직 읽지 않았다. 실제 .wasm 파일에서는 function 섹션에 add_ten과 add의 타입이 있고 그 뒤에 code 섹션이 나오므로 add의 타입을 이미 읽었다.',
+    caption: 'add_ten이 add를 호출하는 파일입니다. 화살표는 add_ten을 컴파일할 때 필요한 add의 타입을 가리킵니다.',
+  },
+}[lang];
+
+const W = 78;
+const xs = [8, 8 + W, 176, 176 + W];
+const middle = (i: number) => xs[i] + W / 2;
+const rows = [
+  { y: 28, boxes: [['add_ten', t.type], ['add_ten', t.code], ['add', t.type], ['add', t.code]], from: 1, to: 2, note: t.unread },
+  { y: 174, boxes: [['add_ten', t.type], ['add', t.type], ['add_ten', t.code], ['add', t.code]], from: 2, to: 1, note: t.read },
+];
+---
+<figure class="diagram">
+  <svg viewBox="0 0 340 256" role="img" aria-label={t.alt}>
+    <defs>
+      <marker id="needs" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+        <path class="head" d="M0 0L8 4L0 8Z" />
+      </marker>
+    </defs>
+    <text class="title" x="8" y="16">{t.together}</text>
+    <text class="title" x="8" y="142">{t.apart}</text>
+    <text class="label" x={8 + W} y="166">{t.functions}</text>
+    <text class="label" x={176 + W} y="166">{t.codes}</text>
+    {rows.map(({ y, boxes, from, to, note }) => (
+      <>
+        {boxes.map(([name, part], i) => (
+          <>
+            <rect class={i === to ? 'mark' : undefined} x={xs[i]} y={y} width={W} height="44" />
+            <text class:list={['byte', { on: i === to }]} x={middle(i)} y={y + 19}>{name}</text>
+            <text class:list={['label', { on: i === to }]} x={middle(i)} y={y + 35}>{part}</text>
+          </>
+        ))}
+        <path d={`M${middle(from)} ${y + 44}V${y + 60}H${middle(to)}V${y + 46}`} marker-end="url(#needs)" />
+        <text class="label" x="170" y={y + 76}>{note}</text>
+      </>
+    ))}
+  </svg>
+  <figcaption>{t.caption}</figcaption>
+</figure>

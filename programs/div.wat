@@ -1,4 +1,4 @@
-;; Parts 13 and 22. Fails for one input, and the host must survive it.
+;; Parts 14 and 23. Fails for one input, and the host must survive it.
 (module
   (func (export "div") (param i32 i32) (result i32)
     local.get 0

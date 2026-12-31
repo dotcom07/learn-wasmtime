@@ -16,7 +16,7 @@ use std::io::Write;
 use std::process::{Command, Stdio, exit};
 
 /// Parts that are finished. `cargo test` fails if one of them stops working.
-const FINISHED: usize = 1;
+const FINISHED: usize = 2;
 
 /// A program, the calls to make, and its standard input.
 type Check = (&'static str, &'static [&'static str], &'static str);
@@ -34,11 +34,12 @@ const FIB: Check = ("fib", &["fib 1", "fib 20"], "");
 
 /// The tests of a mission without checks are added together with its part.
 #[rustfmt::skip]
-const MISSIONS: [(&str, &[Check]); 32] = [
-    ("add: run a function of two instructions", &[]),
+const MISSIONS: [(&str, &[Check]); 33] = [
+    ("add: run a function of two instructions", &[("add", &["add 2 3"], "")]),
     ("add: find the function in the binary file", &[("add", &["add 2 3", "add 2147483647 1"], "")]),
     ("mul_add: use the result of one instruction in the next", &[("mul_add", &["mul_add 2 3 4"], "")]),
-    ("gcd: jump to another instruction", &[("gcd", &["gcd 12 18", "gcd 18 12", "gcd 7 7"], "")]),
+    ("max: skip the instructions we don't need", &[("max", &["max 3 5", "max 5 3", "max -1 1", "max 7 7"], "")]),
+    ("gcd: jump back and repeat", &[("gcd", &["gcd 12 18", "gcd 18 12", "gcd 7 7"], "")]),
     ("fib: call a function from itself", &[FIB]),
     ("fib, mul_add: call functions with different parameters", &[]),
     ("counter: keep a value between calls", &[("counter", &["next"; 3], "")]),
@@ -88,12 +89,6 @@ fn ours(args: &[&str], input: &str) -> String {
 }
 
 fn play(part: usize, checks: &[Check]) -> Result<(), String> {
-    if part == 1 {
-        // This runtime has only one function, and it takes no arguments.
-        let output = ours(&[], "");
-        let passed = output.lines().any(|line| line == "2 + 3 = 5");
-        return passed.then_some(()).ok_or(output);
-    }
     if checks.is_empty() {
         return Err("The test is not written yet.\n".into());
     }
@@ -101,7 +96,7 @@ fn play(part: usize, checks: &[Check]) -> Result<(), String> {
         let wasm = common::build(program);
         let mut args = vec![wasm.to_str().unwrap()];
         args.extend(*calls);
-        if matches!(part, 20..=23 | 31) {
+        if matches!(part, 21..=24 | 32) {
             args.insert(0, "--pulley");
         }
         let (expected, output) = (common::run(&wasm, calls, input), ours(&args, input));

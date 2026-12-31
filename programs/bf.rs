@@ -1,4 +1,4 @@
-// Part 31. Reads a Brainfuck program and runs it: an interpreter that runs on our interpreter.
+// Part 32. Reads a Brainfuck program and runs it: an interpreter that runs on our interpreter.
 #![no_std]
 #![no_main]
 mod host;

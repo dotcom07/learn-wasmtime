@@ -1,4 +1,4 @@
-// Part 30. Conway's Game of Life. `run` computes the next generation and prints it.
+// Part 31. Conway's Game of Life. `run` computes the next generation and prints it.
 #![no_std]
 #![no_main]
 mod host;

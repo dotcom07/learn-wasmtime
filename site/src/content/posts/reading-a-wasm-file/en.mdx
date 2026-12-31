@@ -1,0 +1,388 @@
+---
+title: Reading a .wasm File
+description: Read a 62-byte add.wasm file compiled from Rust, find the add function in it, run it with a tiny runtime, and see how Wasmtime reads the same file.
+date: 2026-12-31
+category: computer-systems
+series: wasmtime-internals
+part: 2
+---
+
+import ExportItems from '../../../components/ExportItems.astro';
+import FindAdd from '../../../components/FindAdd.astro';
+import TypesBeforeCode from '../../../components/TypesBeforeCode.astro';
+import WasmFileFields from '../../../components/WasmFileFields.astro';
+
+In the last post, we loaded the machine code for `add` into memory and called it. However, our runtime never read `add.wasm`. We wrote the machine code by hand, so the runtime works the same way without the file.
+
+In this post, we'll read a real `add.wasm` file and find the `add` function in it. When we finish, we'll be able to choose the file, the function, and the arguments:
+
+```text
+$ cargo run add.wasm "add 2 3"
+5
+```
+
+## Looking inside add.wasm
+
+First, let's create `add.wasm`. Write the `add` function from the last post in a file called `add.rs`:
+
+```rust title="add.rs"
+#[unsafe(no_mangle)]
+pub extern "C" fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+```
+
+The new keywords let the runtime call the function by the name `add`. Normally, the Rust compiler changes the name of each function into a longer, unique one, so that two functions with the same name don't conflict. This is called *name mangling*. `#[unsafe(no_mangle)]` tells the Rust compiler to keep the name `add`. If we leave it out, the Rust compiler doesn't include the function in `add.wasm` at all.
+
+Next, compile it for WebAssembly:
+
+```text
+$ rustup target add wasm32-unknown-unknown
+$ rustc --target wasm32-unknown-unknown --crate-type cdylib -O -C strip=symbols add.rs
+```
+
+The options used here are:
+
+- `wasm32-unknown-unknown`: the name of the target. A target name usually lists the CPU, the vendor, and the OS. `wasm32` is Wasm with 32-bit addresses, and the two `unknown`s mean that no vendor and no OS are specified.
+- `--crate-type cdylib`: build a library that other programs can load, because `add.rs` has no `main` function.
+- `-O`: turn on optimizations.
+- `-C strip=symbols`: remove the information used for debugging. Without it, the file is larger than 1 MB, even for a function of three lines.
+
+Let's look at the file with `xxd`, which prints the contents of a file in hexadecimal:
+
+```text
+$ xxd -g 1 add.wasm
+00000000: 00 61 73 6d 01 00 00 00 01 07 01 60 02 7f 7f 01  .asm.......`....
+00000010: 7f 03 02 01 00 04 05 01 70 01 01 01 05 03 01 00  ........p.......
+00000020: 10 07 10 02 06 6d 65 6d 6f 72 79 02 00 03 61 64  .....memory...ad
+00000030: 64 00 00 0a 09 01 07 00 20 01 20 00 6a 0b        d....... . .j.
+```
+
+The middle part shows the bytes of the file, and the right part shows the same bytes as text.
+
+On the right, we can see `asm`, `memory`, and `add`. Now look at the end of the last line. `20 01 20 00 6a 0b` is the Wasm code of the `add` function:
+
+| Bytes | Wasm instruction |
+|---|---|
+| `20 01` | `local.get 1` |
+| `20 00` | `local.get 0` |
+| `6a` | `i32.add` |
+| `0b` | `end` (the end of the function) |
+
+These are the instructions we saw in the text format. The number that specifies the instruction is called an *opcode*. The opcode of `local.get` is `20`, and the next byte is the index of the parameter.
+
+Can we just read the last 6 bytes of the file? It works for this file. But if a file has more than one function, we don't know where `add` starts. We don't know how many arguments it takes, either. So we need to know how the file is organized.
+
+## The file is divided into sections
+
+A `.wasm` file starts with the 8 bytes `00 61 73 6d 01 00 00 00`. The first 4 bytes say that this is a Wasm file, and the next 4 bytes are the version number, 1.
+
+The rest of the file is a list of *sections*. Each section contains one kind of information. For example, the type section contains the types of the functions, and the code section contains their Wasm code:
+
+![The structure of add.wasm. After the first 8 bytes come the type, function, table, memory, export, and code sections. Each section has an id, a size, and its content. The type, function, export, and code sections are green](./sections.svg)
+
+*The same file, divided into sections. All numbers are hexadecimal, so the size of the export section, `10`, is 16 bytes. In this post, we only read the green sections.*
+
+Every section has an *id*, a *size*, and its *content*, in this order. The id is one byte that says which section it is, and the size is the number of bytes in the content.
+
+Why do we need the size? It lets us skip the sections that we don't need. Even if we don't understand the content, we can skip that many bytes to reach the next section.
+
+Let's write the code. First, define a `BinaryReader`, which reads the file from the beginning to the end:
+
+```rust title="src/parse.rs"
+/// The part of the file that we haven't read yet.
+struct BinaryReader<'a>(&'a [u8]);
+
+impl<'a> BinaryReader<'a> {
+    /// Reads the next `size` bytes.
+    fn read_bytes(&mut self, size: usize) -> Result<&'a [u8]> {
+        let (bytes, rest) = self.0.split_at_checked(size).ok_or("unexpected end")?;
+        self.0 = rest;
+        Ok(bytes)
+    }
+
+    fn read_u8(&mut self) -> Result<u8> {
+        Ok(self.read_bytes(1)?[0])
+    }
+
+    /// Reads a number encoded in LEB128.
+    fn read_var_u32(&mut self) -> Result<u32> {
+        let mut value = 0;
+        for shift in [0, 7, 14, 21, 28] {
+            let byte = self.read_u8()?;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte < 0x80 {
+                return Ok(value.try_into()?);
+            }
+        }
+        Err("number too long".into())
+    }
+
+    /// Reads a size, and returns a new reader for that many bytes of content.
+    fn read_reader(&mut self) -> Result<Self> {
+        let size = self.read_var_u32()? as usize;
+        Ok(BinaryReader(self.read_bytes(size)?))
+    }
+}
+```
+
+`read_bytes` returns the next `size` bytes and moves forward. If there are not enough bytes left, it returns an error.
+
+`read_reader` reads a size first, and returns a new `BinaryReader` for that many bytes of content.
+
+Now we can read the sections one by one:
+
+```rust title="src/parse.rs"
+let mut file = BinaryReader(bytes);
+if file.read_bytes(8)? != b"\0asm\x01\0\0\0" {
+    return Err("not a Wasm file".into());
+}
+while !file.0.is_empty() {
+    let id = file.read_u8()?;
+    let mut section = file.read_reader()?;
+    // Read the content, depending on the id.
+}
+```
+
+This code checks the first 8 bytes, and then reads the id and the content of each section until the end of the file. `section` holds only the content of one section.
+
+## Finding the add function
+
+Which sections do we need to read to find `add`? The information about a function is divided into four sections:
+
+- **Export section**: the names and numbers of the functions that the runtime can call.
+- **Function section**: the type number of each function.
+- **Type section**: the types of the parameters and results.
+- **Code section**: the Wasm code of each function.
+
+The sections refer to each other by number. Functions and types are numbered from 0, in the order they appear in the file. So we first find the number of the function by its name, and then use the number to find the rest.
+
+You can step through it below. The `add.wasm` table shows the items in each section.
+
+<FindAdd lang="en" />
+
+Note that the export section doesn't only contain functions. It also contains the name of the memory, `memory`. This is why we need to check the kind of each export, not only its name.
+
+Let's write the code. The content of all four sections starts with the number of items. For example, the content of the export section starts with `02`, because it has two items: `memory` and `add`. Add `read_iter` to `BinaryReader`, which reads this number and then reads the items one by one.
+
+Also add `read_string`, which reads a name. Like a section, a name starts with its size. `add` is stored as `03 61 64 64`: `03` is the size, and the next 3 bytes are the name.
+
+<ExportItems lang="en" />
+
+```rust title="src/parse.rs"
+/// Reads the number of items, and then the items.
+fn read_iter<T>(&mut self, item: impl Fn(&mut Self) -> Result<T>) -> Result<Vec<T>> {
+    (0..self.read_var_u32()?).map(|_| item(self)).collect()
+}
+
+/// Reads a size, and then a string of that many bytes.
+fn read_string(&mut self) -> Result<&'a str> {
+    Ok(str::from_utf8(self.read_reader()?.0)?)
+}
+```
+
+Next, define a struct called `WasmFile` that holds what we have read:
+
+```rust title="src/parse.rs"
+#[derive(Default)]
+pub struct WasmFile<'a> {
+    types: Vec<(&'a [u8], &'a [u8])>,    // types of the parameters, types of the results
+    functions: Vec<u32>,                 // type number
+    exports: Vec<(&'a str, u8, u32)>,    // name, kind, number
+    bodies: Vec<&'a [u8]>,               // Wasm code
+}
+```
+
+<WasmFileFields lang="en" />
+
+Then add a `match` to the `while` loop from before, which reads each section. `wasm` is an empty `WasmFile`:
+
+```rust title="src/parse.rs"
+while !file.0.is_empty() {
+    let id = file.read_u8()?;
+    let mut section = file.read_reader()?;
+    match id {
+        1 => wasm.types = section.read_iter(function_type)?,
+        // Imported functions are not supported yet.
+        2 => return Err("imports are not supported yet".into()),
+        3 => wasm.functions = section.read_iter(BinaryReader::read_var_u32)?,
+        7 => {
+            wasm.exports = section
+                .read_iter(|r| Ok((r.read_string()?, r.read_u8()?, r.read_var_u32()?)))?
+        }
+        10 => wasm.bodies = section.read_iter(|r| Ok(r.read_reader()?.0))?,
+        _ => {} // Skip the sections that we don't need.
+    }
+}
+```
+
+The sections differ only in how each item is read. `_ => {}` does nothing for the sections that we don't need.
+
+`function_type` reads one function type. The first byte, `60`, says that this is a function type. The types of the parameters and the types of the results follow. `7f` means `i32`.
+
+```rust title="src/parse.rs"
+fn function_type<'a>(r: &mut BinaryReader<'a>) -> Result<(&'a [u8], &'a [u8])> {
+    if r.read_u8()? != 0x60 {
+        return Err("not a function type".into());
+    }
+    Ok((r.read_reader()?.0, r.read_reader()?.0))
+}
+```
+
+Lastly, follow the numbers in the same order as the steps above:
+
+```rust title="src/parse.rs"
+pub struct Function<'a> {
+    pub params: &'a [u8],
+    pub results: &'a [u8],
+    pub body: &'a [u8],
+}
+
+pub fn find(&self, name: &str) -> Option<Function<'a>> {
+    // 1. Export section: find the number of the function. Kind 0 is a function.
+    let mut exports = self.exports.iter();
+    let &(_, _, number) = exports.find(|e| e.0 == name && e.1 == 0)?;
+    let number = number as usize;
+    // 2. Function section and type section: find its parameters and results.
+    let (params, results) = *self.types.get(*self.functions.get(number)? as usize)?;
+    // 3. Code section: find its Wasm code.
+    let body = self.bodies.get(number)?;
+    Some(Function { params, results, body })
+}
+```
+
+`find("add")` returns the types of the parameters and results of `add`, and its Wasm code. If there is no function with that name, it returns `None`.
+
+## Running the function
+
+We have found the Wasm code of `add`, but we don't have a Wasm compiler that can translate it into machine code yet.
+
+So we'll use the machine code from the last post again. This time, we first check that the code we found is really the code of `add`. Let's change `compile_add` from the last post like this:
+
+```rust title="src/main.rs"
+fn compile(body: &[u8]) -> Result<Vec<u32>> {
+    match body {
+        // no local variables, local.get 0, local.get 1, i32.add, end
+        [0x00, 0x20, 0x00, 0x20, 0x01, 0x6a, 0x0b]
+        // The Rust compiler puts local.get 1 first.
+        | [0x00, 0x20, 0x01, 0x20, 0x00, 0x6a, 0x0b] => Ok(vec![
+            0x0b01_0000, // add w0, w0, w1
+            0xd65f_03c0, // ret
+        ]),
+        _ => Err("cannot compile this function yet".into()),
+    }
+}
+```
+
+The first byte, `0x00`, means that the function has no local variables. The rest are the four instructions we saw earlier. For any other code, this function returns an error.
+
+We can use `publish` and `call_add` from the last post without any change. But there is one thing to check before we call `call_add`.
+
+In the last post, we said that `transmute` needs care, because the Rust compiler doesn't report an error if the function type is wrong. Now the file tells us the type of the function, so we can check it ourselves:
+
+```rust title="src/main.rs"
+fn run(file: &WasmFile, call: &str) -> Result<i32> {
+    let mut words = call.split_whitespace();
+    let name = words.next().ok_or("no function name")?;
+    let function = file.find(name).ok_or(format!("no function named {name}"))?;
+    // `call_add` is only correct for this type.
+    if function.params != [I32, I32] || function.results != [I32] {
+        return Err("only (i32, i32) -> i32 is supported".into());
+    }
+    let args: Vec<i32> = words.map(|w| Ok(w.parse()?)).collect::<Result<_>>()?;
+    let [a, b] = args[..] else {
+        return Err(format!("{name} takes 2 arguments").into());
+    };
+    let code = publish(&compile(function.body)?)?;
+    Ok(call_add(code, a, b))
+}
+```
+
+This function takes a string such as `"add 2 3"`. It finds the function, checks its type and the number of arguments, and calls it. `I32` is `0x7f`, which we saw in the type section.
+
+Lastly, read the file and call `run` in `main`:
+
+```rust title="src/main.rs"
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn main() -> Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let [path, calls @ ..] = &args[..] else {
+        return Err("usage: mini-wasmtime add.wasm \"add 2 3\"".into());
+    };
+    let bytes = fs::read(path)?;
+    let file = WasmFile::parse(&bytes)?;
+    for call in calls {
+        println!("{}", run(&file, call)?);
+    }
+    Ok(())
+}
+```
+
+Let's try it:
+
+```text
+$ cargo run add.wasm "add 2 3"
+5
+$ cargo run add.wasm "add 100 200"
+300
+```
+
+It works! What happens if we call a function that is not in the file?
+
+```text
+$ cargo run add.wasm "sub 2 3"
+Error: "no function named sub"
+```
+
+## What happens if the file is cut off?
+
+`read_bytes` checks whether there are enough bytes left. Is this check really necessary? Let's keep only the first 40 bytes of the file and run it:
+
+```text
+$ head -c 40 add.wasm > broken.wasm
+$ cargo run broken.wasm "add 2 3"
+Error: "unexpected end"
+```
+
+`broken.wasm` ends in the middle of the export section. The section says that its size is 16 bytes, but there are only 5 bytes left. If we trusted the size and read 16 bytes, we would try to read memory that isn't part of the file.
+
+A runtime has to read files from people it doesn't know. A file may be damaged, or someone may have written a wrong size on purpose. So **we must check every number in the file before we use it**. This is also why `find` uses `get(number)` instead of `[number]`.
+
+## How Wasmtime does it
+
+Now let's look at how Wasmtime reads a `.wasm` file.
+
+In Wasmtime, a crate (a Rust library) called `wasmparser` reads the file. The function [`translate`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L462-L475) has a loop similar to our `while` loop:
+
+```rust title="module_environ.rs"
+for payload in parser.parse_all(data) {
+    self.translate_payload(payload?)?;
+}
+```
+
+A `payload` is a section or a function in the file. Like our `match id`, `translate_payload` handles each kind of payload separately. It reads the same four sections as our code: [`TypeSection`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L516), [`FunctionSection`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L619-L631), [`ExportSection`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L721), and [`CodeSectionEntry`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L891-L928).
+
+There is one difference. Wasmtime calls `self.validator` before it uses each section. Our runtime only checks sizes and numbers, but Wasmtime checks that the whole file follows the Wasm specification. This is called *validation*. For example, if a function executes `i32.add` with only one value on the stack, Wasmtime reports an error before running it.
+
+One question remains. Why are the types and the code of the functions in two separate sections? It would be easier to find a function if they were together.
+
+According to [the Wasm specification](https://webassembly.github.io/spec/core/binary/modules.html), this makes it possible to compile functions in parallel. For example, suppose that a function called `add_ten` calls `add`:
+
+```rust
+fn add_ten(a: i32) -> i32 {
+    add(a, 10)
+}
+```
+
+If `add` is function 1, the Wasm instruction for this call is `call 1`. It only contains the function number. To compile this call, the Wasm compiler needs to know how many parameters `add` takes and whether it returns a value. In other words, it needs the type of `add`.
+
+The function section comes before the code section, so the types of all functions are already known when we start to read the code. This means that `add_ten` and `add` can be compiled at the same time, without waiting for each other.
+
+<TypesBeforeCode lang="en" />
+
+## Summary
+
+In this post, we read `add.wasm` section by section, and used the size of each section to skip the ones we don't need. To find `add`, we looked up its number in the export section, and then used the number to find its type and its Wasm code. Wasmtime reads the same sections in `translate`, and also checks that the file follows the Wasm specification.
+
+We can now find the Wasm code of any function in a file, but `compile` only knows the code of `add`. If we add a single multiplication, our runtime can't run it. In the next post, we'll write a small Wasm compiler that reads the instructions one by one and generates machine code for them.

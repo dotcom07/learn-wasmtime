@@ -1,19 +1,29 @@
-//! Part 1: a minimal runtime.
-//! It copies two instructions into memory, makes them executable, and calls them.
+//! A minimal runtime. It finds a function in a `.wasm` file (Part 2), copies its machine code
+//! into memory, makes it executable, and calls it (Part 1).
 
+mod parse;
+
+use parse::{I32, WasmFile};
 use std::ffi::c_void;
-use std::{io, mem, ptr};
+use std::{env, fs, io, mem, ptr};
+
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 
 #[cfg(not(all(target_arch = "aarch64", target_os = "macos")))]
 compile_error!("this program contains ARM64 machine code and runs on Apple silicon Macs only");
 
-/// Stands in for a Wasm compiler. Returns the machine code for
-/// `(func (param i32 i32) (result i32) local.get 0 local.get 1 i32.add)`
-fn compile_add() -> Vec<u32> {
-    vec![
-        0x0b01_0000, // add w0, w0, w1
-        0xd65f_03c0, // ret
-    ]
+/// Stands in for a Wasm compiler. It knows the Wasm code of `add` only.
+fn compile(body: &[u8]) -> Result<Vec<u32>> {
+    match body {
+        // no local variables, local.get 0, local.get 1, i32.add, end
+        [0x00, 0x20, 0x00, 0x20, 0x01, 0x6a, 0x0b]
+        // The Rust compiler puts local.get 1 first.
+        | [0x00, 0x20, 0x01, 0x20, 0x00, 0x6a, 0x0b] => Ok(vec![
+            0x0b01_0000, // add w0, w0, w1
+            0xd65f_03c0, // ret
+        ]),
+        _ => Err("cannot compile this function yet".into()),
+    }
 }
 
 unsafe extern "C" {
@@ -55,16 +65,32 @@ fn call_add(code: *const c_void, a: i32, b: i32) -> i32 {
     add(a, b)
 }
 
-fn main() -> io::Result<()> {
-    let code = publish(&compile_add())?;
-    println!("code at {code:p}");
-    println!("2 + 3 = {}", call_add(code, 2, 3));
-    Ok(())
+/// Runs one call, such as `add 2 3`.
+fn run(file: &WasmFile, call: &str) -> Result<i32> {
+    let mut words = call.split_whitespace();
+    let name = words.next().ok_or("no function name")?;
+    let function = file.find(name).ok_or(format!("no function named {name}"))?;
+    // `call_add` is only correct for this type.
+    if function.params != [I32, I32] || function.results != [I32] {
+        return Err("only (i32, i32) -> i32 is supported".into());
+    }
+    let args: Vec<i32> = words.map(|w| Ok(w.parse()?)).collect::<Result<_>>()?;
+    let [a, b] = args[..] else {
+        return Err(format!("{name} takes 2 arguments").into());
+    };
+    let code = publish(&compile(function.body)?)?;
+    Ok(call_add(code, a, b))
 }
 
-#[test]
-fn add_wraps_like_wasm() {
-    let code = publish(&compile_add()).unwrap();
-    assert_eq!(call_add(code, 2, 3), 5);
-    assert_eq!(call_add(code, i32::MAX, 1), i32::MIN);
+fn main() -> Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let [path, calls @ ..] = &args[..] else {
+        return Err("usage: mini-wasmtime add.wasm \"add 2 3\"".into());
+    };
+    let bytes = fs::read(path)?;
+    let file = WasmFile::parse(&bytes)?;
+    for call in calls {
+        println!("{}", run(&file, call)?);
+    }
+    Ok(())
 }

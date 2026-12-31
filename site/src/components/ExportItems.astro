@@ -1,0 +1,56 @@
+---
+import type { Lang } from '../site';
+
+const { lang = 'en' } = Astro.props as { lang?: Lang };
+const t = {
+  en: {
+    count: 'count', name: 'name', kind: 'kind', number: 'number',
+    alt: 'The content of the export section. It starts with 02, the number of items. The first item is 06, the size of the name, then the 6 bytes of memory, the kind 02, and the number 00. The second item is 03, then the 3 bytes of add, the kind 00, and the number 00.',
+    caption: 'The content of the export section, one item per line. The number of items and the size of each name are green.',
+  },
+  ko: {
+    count: '개수', name: '이름', kind: '종류', number: '번호',
+    alt: 'export 섹션의 content. 맨 앞의 02는 항목의 개수이다. 첫 번째 항목은 이름의 size인 06, memory를 나타내는 6바이트, 종류 02, 번호 00이다. 두 번째 항목은 03, add를 나타내는 3바이트, 종류 00, 번호 00이다.',
+    caption: 'export 섹션의 content를 한 줄에 항목 하나씩 나타낸 것입니다. 항목의 개수와 이름의 size는 초록색으로 표시했습니다.',
+  },
+}[lang];
+
+const W = 32;
+const X = 62;
+const LAST = 50; // wide enough for the label "number"
+const items = ['memory', 'add'].map((name, i) => ({ name, kind: i === 0 ? '02' : '00', y: 26 + i * 86 }));
+const hex = (n: number) => n.toString(16).padStart(2, '0');
+---
+<figure class="diagram">
+  <svg viewBox={`0 0 ${X + 8 * W + LAST + 6} 166`} role="img" aria-label={t.alt}>
+    <text class="label" x={6 + W / 2} y="18">{t.count}</text>
+    <rect class="mark" x="6" y="26" width={W} height="34" />
+    <text class="byte on" x={6 + W / 2} y="48">02</text>
+    <path d={`M${6 + W} 43H${X}M50 43V129H${X}`} />
+    {items.map(({ name, kind, y }) => {
+      const end = X + W * (1 + name.length);
+      return (
+        <>
+          <text class="label" x={X + W / 2} y={y - 8}>size</text>
+          <rect class="mark" x={X} y={y} width={W} height="34" />
+          <text class="byte on" x={X + W / 2} y={y + 22}>{hex(name.length)}</text>
+          <text class="label" x={(X + W + end) / 2} y={y - 8}>{t.name}</text>
+          <rect x={X + W} y={y} width={W * name.length} height="34" />
+          {[...name].map((c, i) => (
+            <>
+              <text class="byte" x={X + W * (i + 1.5)} y={y + 22}>{hex(c.charCodeAt(0))}</text>
+              <text class="byte char" x={X + W * (i + 1.5)} y={y + 51}>{c}</text>
+            </>
+          ))}
+          <text class="label" x={end + W / 2} y={y - 8}>{t.kind}</text>
+          <rect x={end} y={y} width={W} height="34" />
+          <text class="byte" x={end + W / 2} y={y + 22}>{kind}</text>
+          <text class="label" x={end + W + LAST / 2} y={y - 8}>{t.number}</text>
+          <rect x={end + W} y={y} width={LAST} height="34" />
+          <text class="byte" x={end + W + LAST / 2} y={y + 22}>00</text>
+        </>
+      );
+    })}
+  </svg>
+  <figcaption>{t.caption}</figcaption>
+</figure>

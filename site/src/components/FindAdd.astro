@@ -1,0 +1,95 @@
+---
+import type { Lang } from '../site';
+
+const { lang = 'en' } = Astro.props as { lang?: Lang };
+const t = {
+  en: {
+    back: 'Back', next: 'Next', step: 'Step', file: 'add.wasm', found: 'What we know about add',
+    number: 'number', type: 'type', code: 'code',
+    steps: [
+      'We only know the name of the function, add. Let\'s start with the export section.',
+      'export: the name of the first export is memory, and 02 means that it is a memory. This is not the one we want.',
+      'export: the name of the second export is add, and 00 means that it is a function. The last byte is its number, so add is function 0.',
+      'function: this section lists the type number of each function. The type of function 0 is type 0.',
+      'type: type 0 takes two i32 values (7f 7f) and returns one i32 (7f).',
+      'code: this section lists the Wasm code of each function. This is the code of function 0, which is add.',
+    ],
+  },
+  ko: {
+    back: '이전', next: '다음', step: '단계', file: 'add.wasm', found: 'add에 대해 알아낸 것',
+    number: '번호', type: '타입', code: '코드',
+    steps: [
+      '아직 add라는 이름밖에 모릅니다. 이름이 들어 있는 export 섹션부터 찾아봅니다.',
+      'export: 첫 번째 이름은 memory이고, 02는 메모리라는 뜻입니다. 우리가 찾는 함수가 아닙니다.',
+      'export: 두 번째 이름은 add이고, 00은 함수라는 뜻입니다. 마지막 바이트가 함수의 번호이므로 add는 0번 함수입니다.',
+      'function: 함수마다 타입의 번호가 적혀 있습니다. 0번 함수의 타입은 0번입니다.',
+      'type: 0번 타입은 i32 두 개(7f 7f)를 받아서 i32 하나(7f)를 리턴합니다.',
+      'code: 함수마다 Wasm 코드가 들어 있습니다. 0번 함수의 코드가 바로 add의 코드입니다.',
+    ],
+  },
+}[lang];
+---
+<figure class="stepper find-add" data-text={JSON.stringify(t)}>
+  <form>
+    <span>
+      <button type="button" name="back">{t.back}</button>
+      <button type="button" name="next">{t.next}</button>
+      <span data-step>{t.step} 0 / 5</span>
+    </span>
+  </form>
+  <div class="machine">
+    <table>
+      <caption>{t.file}</caption>
+      <tbody>
+        <tr data-at="1"><th scope="rowgroup" rowspan="2">export</th><td>06 "memory" 02 00</td></tr>
+        <tr data-at="2"><td>03 "add" 00 00</td></tr>
+        <tr data-at="3"><th scope="row">function</th><td>00</td></tr>
+        <tr data-at="4"><th scope="row">type</th><td>60 02 7f 7f 01 7f</td></tr>
+        <tr data-at="5"><th scope="row">code</th><td>07 00 20 01 20 00 6a 0b</td></tr>
+      </tbody>
+    </table>
+    <table>
+      <caption>{t.found}</caption>
+      <tbody>
+        <tr data-from="2"><th scope="row">{t.number}</th><td><span>0</span></td></tr>
+        <tr data-from="4"><th scope="row">{t.type}</th><td><span>(i32, i32) -> i32</span></td></tr>
+        <tr data-from="5"><th scope="row">{t.code}</th><td><span>00 20 01 20 00 6a 0b</span></td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p aria-live="polite">{t.steps[0]}</p>
+</figure>
+
+<script>
+  for (const figure of document.querySelectorAll<HTMLElement>('.find-add')) {
+    const text = JSON.parse(figure.dataset.text!);
+    const $ = <T extends HTMLElement>(selector: string) => figure.querySelector<T>(selector)!;
+    const [back, next] = [$<HTMLButtonElement>('[name=back]'), $<HTMLButtonElement>('[name=next]')];
+    const last = text.steps.length - 1;
+    let step = 0;
+
+    const draw = () => {
+      $('[data-step]').textContent = `${text.step} ${step} / ${last}`;
+      for (const row of figure.querySelectorAll<HTMLElement>('[data-at]')) {
+        row.classList.toggle('at', Number(row.dataset.at) === step);
+      }
+      for (const row of figure.querySelectorAll<HTMLElement>('[data-from]')) {
+        // Hidden text keeps its size, so the table does not move between steps.
+        row.querySelector('span')!.style.visibility = step >= Number(row.dataset.from) ? 'visible' : 'hidden';
+        row.querySelector('td')!.classList.toggle('new', Number(row.dataset.from) === step);
+      }
+      $('p').textContent = text.steps[step];
+      back.disabled = step === 0;
+      next.disabled = step === last;
+    };
+
+    back.addEventListener('click', () => { step--; draw(); });
+    next.addEventListener('click', () => { step++; draw(); });
+    draw();
+  }
+</script>
+
+<style is:global>
+  .find-add table { flex: 1 1 19rem; align-self: flex-start; }
+  .find-add td { white-space: pre-wrap; }
+</style>

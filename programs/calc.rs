@@ -1,4 +1,4 @@
-// Part 29. Reads one expression, such as `(1 + 2) * 3`, and prints the result.
+// Part 30. Reads one expression, such as `(1 + 2) * 3`, and prints the result.
 // Invalid input and division by zero trap, and the host must survive them.
 #![no_std]
 #![no_main]

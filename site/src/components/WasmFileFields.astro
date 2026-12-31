@@ -1,0 +1,60 @@
+---
+import type { Lang } from '../site';
+
+const { lang = 'en' } = Astro.props as { lang?: Lang };
+const t = {
+  en: {
+    params: 'parameters', results: 'results', type: 'type number', name: 'name', kind: 'kind', number: 'number', code: 'Wasm code',
+    alt: 'WasmFile after reading add.wasm. types has one item, the parameters 7f 7f and the result 7f. functions has one item, type number 0. exports has two items, memory with kind 2 and number 0, and add with kind 0 and number 0. bodies has one item, 00 20 01 20 00 6a 0b. Arrows go from the number of add to item 0 of functions and item 0 of bodies, and from item 0 of functions to item 0 of types.',
+    caption: 'WasmFile after reading add.wasm. The arrows show the numbers that we follow to find add.',
+  },
+  ko: {
+    params: '인자의 타입', results: '리턴값의 타입', type: '타입의 번호', name: '이름', kind: '종류', number: '번호', code: 'Wasm 코드',
+    alt: 'add.wasm을 읽은 뒤의 WasmFile. types에는 인자의 타입 7f 7f와 리턴값의 타입 7f가 있다. functions에는 타입의 번호 0이 있다. exports에는 종류 2, 번호 0인 memory와 종류 0, 번호 0인 add가 있다. bodies에는 00 20 01 20 00 6a 0b가 있다. 화살표는 add의 번호에서 functions의 0번과 bodies의 0번으로, functions의 0번에서 types의 0번으로 이어진다.',
+    caption: 'add.wasm을 읽은 뒤의 WasmFile입니다. 화살표는 add를 찾을 때 따라가는 번호입니다.',
+  },
+}[lang];
+
+const X = 104;
+// y, field, index, cells as [value, width, label]
+const rows: [number, string, number, [string, number, string][]][] = [
+  [26, 'types', 0, [['7f 7f', 84, t.params], ['7f', 84, t.results]]],
+  [92, 'functions', 0, [['0', 84, t.type]]],
+  [158, 'exports', 0, [['"memory"', 84, t.name], ['2', 42, t.kind], ['0', 50, t.number]]],
+  [192, '', 1, [['"add"', 84, ''], ['0', 42, ''], ['0', 50, '']]],
+  [258, 'bodies', 0, [['00 20 01 20 00 6a 0b', 176, t.code]]],
+];
+---
+<figure class="diagram">
+  <svg viewBox="0 0 340 300" role="img" aria-label={t.alt}>
+    <defs>
+      <marker id="follow" viewBox="0 0 8 8" refX="8" refY="4" markerWidth="8" markerHeight="8" orient="auto">
+        <path class="head" d="M0 0L8 4L0 8Z" />
+      </marker>
+    </defs>
+    {rows.map(([y, field, index, cells]) => {
+      let x = X;
+      return (
+        <>
+          <text class="field" x="2" y={y + 22}>{field}</text>
+          <text class="label" x={X - 14} y={y + 22}>{index}</text>
+          {cells.map(([value, width, label]) => {
+            const middle = x + width / 2;
+            x += width;
+            return (
+              <>
+                <text class="label" x={middle} y={y - 8}>{label}</text>
+                <rect x={x - width} y={y} width={width} height="34" />
+                <text class="byte" x={middle} y={y + 22}>{value}</text>
+              </>
+            );
+          })}
+        </>
+      );
+    })}
+    <path d={`M${X + 84} 102H306V43H${X + 170}`} marker-end="url(#follow)" />
+    <path d={`M${X + 176} 209H326V116H${X + 86}`} marker-end="url(#follow)" />
+    <path d={`M326 209V275H${X + 178}`} marker-end="url(#follow)" />
+  </svg>
+  <figcaption>{t.caption}</figcaption>
+</figure>

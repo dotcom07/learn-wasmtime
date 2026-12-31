@@ -1,6 +1,6 @@
-;; Part 14. An array in linear memory. Nothing stops the caller from asking for too much.
-;; Part 15 removes the bounds checks. Parts 16 to 19 make the loop fast.
-;; Parts 22 and 23 run it in the interpreter.
+;; Part 15. An array in linear memory. Nothing stops the caller from asking for too much.
+;; Part 16 removes the bounds checks. Parts 17 to 20 make the loop fast.
+;; Parts 23 and 24 run it in the interpreter.
 (module
   (memory (export "memory") 1)
   (func (export "sum") (param $at i32) (param $len i32) (result i32)

@@ -1,4 +1,4 @@
-;; Part 27. Takes a string and returns a string, but Wasm functions pass only numbers.
+;; Part 28. Takes a string and returns a string, but Wasm functions pass only numbers.
 (module
   (memory (export "memory") 1)
   (global $top (mut i32) (i32.const 1024))

@@ -1,4 +1,4 @@
-;; Part 4. The greatest common divisor of two positive numbers.
+;; Part 5. The greatest common divisor of two positive numbers.
 ;; It repeats until the numbers are equal, and subtracts the smaller from the larger.
 (module
   (func (export "gcd") (param $a i32) (param $b i32) (result i32)

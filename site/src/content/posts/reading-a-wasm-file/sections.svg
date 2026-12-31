@@ -1,0 +1,18 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 460 326" role="img" font-family="system-ui, sans-serif" font-size="15">
+  <style>
+    .k { fill: #1b1f21; font-weight: 600; } .m { fill: #5b6467; font-size: 13px; } .c { fill: #1b1f21; font: 13px ui-monospace, Menlo, Consolas, monospace; }
+    .b { fill: #f4f5f3; stroke: #7c8587; } .r { fill: #0a6a55; stroke: #0a6a55; } .rt { fill: #fff; } .a { fill: #0a6a55; font-weight: 600; } .n { fill: #5b6467; }
+    @media (prefers-color-scheme: dark) {
+      .k, .c { fill: #dfe3e2; } .m, .n { fill: #97a1a2; } .b { fill: #1c2022; }
+      .r { fill: #6cc7ad; stroke: #6cc7ad; } .rt { fill: #15181a; } .a { fill: #6cc7ad; }
+    }
+  </style>
+  <rect class="b" x="84" y="8" width="368" height="34"/><text class="c" x="98" y="30">00 61 73 6d 01 00 00 00</text><text class="m" x="440" y="30" text-anchor="end">\0asm, version 1</text>
+  <text class="m" x="106" y="68" text-anchor="middle">id</text><text class="m" x="150" y="68" text-anchor="middle">size</text><text class="m" x="186" y="68">content</text>
+  <text class="a" x="72" y="98" text-anchor="end">type</text><rect class="r" x="84" y="76" width="44" height="34"/><text class="c rt" x="106" y="98" text-anchor="middle">01</text><rect class="b" x="128" y="76" width="44" height="34"/><text class="c" x="150" y="98" text-anchor="middle">07</text><rect class="b" x="172" y="76" width="280" height="34"/><text class="c" x="186" y="98">01 60 02 7f 7f 01 7f</text>
+  <text class="a" x="72" y="136" text-anchor="end">function</text><rect class="r" x="84" y="114" width="44" height="34"/><text class="c rt" x="106" y="136" text-anchor="middle">03</text><rect class="b" x="128" y="114" width="44" height="34"/><text class="c" x="150" y="136" text-anchor="middle">02</text><rect class="b" x="172" y="114" width="280" height="34"/><text class="c" x="186" y="136">01 00</text>
+  <text class="n" x="72" y="174" text-anchor="end">table</text><rect class="b" x="84" y="152" width="44" height="34"/><text class="c n" x="106" y="174" text-anchor="middle">04</text><rect class="b" x="128" y="152" width="44" height="34"/><text class="c n" x="150" y="174" text-anchor="middle">05</text><rect class="b" x="172" y="152" width="280" height="34"/><text class="c n" x="186" y="174">01 70 01 01 01</text>
+  <text class="n" x="72" y="212" text-anchor="end">memory</text><rect class="b" x="84" y="190" width="44" height="34"/><text class="c n" x="106" y="212" text-anchor="middle">05</text><rect class="b" x="128" y="190" width="44" height="34"/><text class="c n" x="150" y="212" text-anchor="middle">03</text><rect class="b" x="172" y="190" width="280" height="34"/><text class="c n" x="186" y="212">01 00 10</text>
+  <text class="a" x="72" y="260" text-anchor="end">export</text><rect class="r" x="84" y="228" width="44" height="54"/><text class="c rt" x="106" y="260" text-anchor="middle">07</text><rect class="b" x="128" y="228" width="44" height="54"/><text class="c" x="150" y="260" text-anchor="middle">10</text><rect class="b" x="172" y="228" width="280" height="54"/><text class="c" x="186" y="250">02 06 6d 65 6d 6f 72 79</text><text class="c" x="186" y="270">02 00 03 61 64 64 00 00</text>
+  <text class="a" x="72" y="308" text-anchor="end">code</text><rect class="r" x="84" y="286" width="44" height="34"/><text class="c rt" x="106" y="308" text-anchor="middle">0a</text><rect class="b" x="128" y="286" width="44" height="34"/><text class="c" x="150" y="308" text-anchor="middle">09</text><rect class="b" x="172" y="286" width="280" height="34"/><text class="c" x="186" y="308">01 07 00 20 01 20 00 6a 0b</text>
+</svg>

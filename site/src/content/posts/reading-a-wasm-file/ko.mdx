@@ -1,0 +1,402 @@
+---
+title: .wasm 파일 읽기
+description: Rust로 컴파일한 62바이트짜리 add.wasm 파일을 직접 읽어서 add 함수를 찾아 실행하고, Wasmtime에서 .wasm 파일을 읽는 소스 코드와 비교합니다.
+date: 2026-12-31
+category: computer-systems
+series: wasmtime-internals
+part: 2
+---
+
+import ExportItems from '../../../components/ExportItems.astro';
+import FindAdd from '../../../components/FindAdd.astro';
+import TypesBeforeCode from '../../../components/TypesBeforeCode.astro';
+import WasmFileFields from '../../../components/WasmFileFields.astro';
+
+이번 글에서는 다음 내용을 다룹니다.
+
+- `.wasm` 파일의 구조
+- `.wasm` 파일에서 함수를 찾는 방법
+- Wasmtime의 소스 코드에서 같은 일을 하는 부분
+
+안녕하세요! 지난 글에서는 `add` 함수의 기계어를 메모리에 올려서 실행해 보았습니다. `2 + 3 = 5`가 잘 나왔지요.
+
+그런데 사실 우리 런타임은 `add.wasm` 파일을 한 번도 읽지 않았습니다. 기계어를 코드에 직접 써넣었으니, `add.wasm`이 없어도 똑같이 실행됩니다. 이래서는 Wasm 프로그램을 실행했다고 말하기 어렵겠지요.
+
+그래서 이번 글에서는 진짜 `add.wasm` 파일을 읽어서 `add` 함수를 찾아보겠습니다. 완성하면 아래처럼 파일과 함수의 이름, 인자를 직접 정해서 실행할 수 있습니다.
+
+```text
+$ cargo run add.wasm "add 2 3"
+5
+```
+
+## add.wasm 들여다보기
+
+먼저 `add.wasm`을 만들어 봅시다. 지난 글에서 본 `add` 함수를 `add.rs`라는 파일에 적습니다.
+
+```rust title="add.rs"
+#[unsafe(no_mangle)]
+pub extern "C" fn add(a: i32, b: i32) -> i32 {
+    a + b
+}
+```
+
+함수 앞에 몇 가지가 더 붙었습니다. 모두 런타임이 이 함수를 `add`라는 이름으로 호출할 수 있게 해 달라는 뜻입니다. 원래 Rust 컴파일러는 이름이 같은 함수끼리 섞이지 않도록 함수의 이름을 길고 복잡하게 바꾸는데, 이를 **이름 맹글링**(name mangling)이라고 합니다. `#[unsafe(no_mangle)]`은 이름을 바꾸지 말고 `add` 그대로 두라는 뜻입니다. 이것을 빼고 컴파일해 보면 `add.wasm`에 `add` 함수가 아예 들어가지 않습니다.
+
+이제 타깃을 WebAssembly로 지정해서 컴파일합니다.
+
+```text
+$ rustup target add wasm32-unknown-unknown
+$ rustc --target wasm32-unknown-unknown --crate-type cdylib -O -C strip=symbols add.rs
+```
+
+옵션을 하나씩 살펴봅시다.
+
+- **`wasm32-unknown-unknown`**: 컴파일할 타깃의 이름입니다. 보통 CPU, 제조사, 운영체제 순서로 적습니다. `wasm32`는 주소가 32비트인 Wasm이고, 뒤의 `unknown` 두 개는 제조사와 운영체제를 정하지 않았다는 뜻입니다.
+- **`--crate-type cdylib`**: 다른 프로그램이 불러서 쓰는 라이브러리로 만듭니다. `add.rs`에는 `main`이 없기 때문입니다.
+- **`-O`**: 최적화를 켭니다.
+- **`-C strip=symbols`**: 디버깅할 때 쓰는 정보를 뺍니다. 이 옵션이 없으면 세 줄짜리 함수를 컴파일해도 파일이 1MB를 넘습니다.
+
+`add.wasm`이 만들어졌으니 `xxd`로 열어 봅시다. `xxd`는 파일의 내용을 16진수로 보여 주는 프로그램입니다.
+
+```text
+$ xxd -g 1 add.wasm
+00000000: 00 61 73 6d 01 00 00 00 01 07 01 60 02 7f 7f 01  .asm.......`....
+00000010: 7f 03 02 01 00 04 05 01 70 01 01 01 05 03 01 00  ........p.......
+00000020: 10 07 10 02 06 6d 65 6d 6f 72 79 02 00 03 61 64  .....memory...ad
+00000030: 64 00 00 0a 09 01 07 00 20 01 20 00 6a 0b        d....... . .j.
+```
+
+가운데가 파일의 내용이고, 오른쪽은 같은 내용을 문자열로 나타낸 것입니다.
+
+얼핏 보면 의미 없는 숫자들 같지만, 오른쪽에 `asm`, `memory`, `add` 같은 문자열이 보입니다. 그리고 마지막 줄의 끝부분을 봅시다. 사실 `20 01 20 00 6a 0b`가 바로 `add` 함수의 Wasm 코드입니다.
+
+| 바이트 | Wasm 명령어 |
+|---|---|
+| `20 01` | `local.get 1` |
+| `20 00` | `local.get 0` |
+| `6a` | `i32.add` |
+| `0b` | `end` (함수의 끝) |
+
+지난 글에서 텍스트로 본 명령어들이 파일에는 이렇게 숫자로 들어 있습니다. 어떤 명령어인지 나타내는 숫자를 **opcode**라고 합니다. `local.get`의 opcode는 `20`이고, 바로 뒤에는 가져올 인자의 번호가 나옵니다.
+
+그렇다면 그냥 파일의 마지막 6바이트를 읽으면 되지 않을까요? 이 파일은 그래도 됩니다. 하지만 함수가 여러 개 들어 있는 파일이라면 `add`가 어디서 시작하는지 알 수 없습니다. `add`가 인자를 몇 개 받는지도 알 수 없고요. 따라서 이 숫자들이 어떤 순서로 적혀 있는지 알아야 합니다.
+
+## 파일은 섹션으로 나뉘어 있다
+
+`.wasm` 파일은 `00 61 73 6d 01 00 00 00`이라는 8바이트로 시작합니다. 앞의 4바이트는 이 파일이 Wasm 파일이라는 표시이고, 뒤의 4바이트는 버전 번호인 1입니다.
+
+그다음부터는 **섹션**(section)이 차례로 나옵니다. 섹션은 같은 종류의 정보를 모아 놓은 부분입니다. 예를 들어 함수의 타입은 type 섹션에, 함수의 Wasm 코드는 code 섹션에 모여 있습니다.
+
+![add.wasm의 구조. 8바이트 다음에 type, function, table, memory, export, code 섹션이 차례로 나온다. 섹션마다 id, size, content가 차례로 나온다. type, function, export, code 섹션은 초록색으로 표시되어 있다](./sections.svg)
+
+*앞에서 본 `add.wasm`을 섹션별로 나눈 것입니다. 숫자는 모두 16진수이므로 export 섹션의 size인 `10`은 16바이트입니다. 이번 글에서는 초록색으로 표시한 섹션만 읽습니다.*
+
+그림을 보면 모든 섹션은 **id**, **size**, **content** 순서로 되어 있습니다. id는 섹션의 종류를 나타내는 1바이트 숫자이고, size는 content가 몇 바이트인지를 나타냅니다.
+
+그런데 size는 왜 적혀 있을까요? 필요 없는 섹션을 건너뛰기 위해서입니다. content를 몰라도 size만큼 건너뛰면 바로 다음 섹션이 나옵니다.
+
+그럼 코드로 옮겨 봅시다. 먼저 파일을 앞에서부터 차례로 읽는 `BinaryReader`를 만듭니다.
+
+```rust title="src/parse.rs"
+// 파일에서 아직 읽지 않은 부분
+struct BinaryReader<'a>(&'a [u8]);
+
+impl<'a> BinaryReader<'a> {
+    // 다음 size바이트를 읽는다.
+    fn read_bytes(&mut self, size: usize) -> Result<&'a [u8]> {
+        let (bytes, rest) = self.0.split_at_checked(size).ok_or("unexpected end")?;
+        self.0 = rest;
+        Ok(bytes)
+    }
+
+    fn read_u8(&mut self) -> Result<u8> {
+        Ok(self.read_bytes(1)?[0])
+    }
+
+    // LEB128로 인코딩된 숫자를 읽는다.
+    fn read_var_u32(&mut self) -> Result<u32> {
+        let mut value = 0;
+        for shift in [0, 7, 14, 21, 28] {
+            let byte = self.read_u8()?;
+            value |= u64::from(byte & 0x7f) << shift;
+            if byte < 0x80 {
+                return Ok(value.try_into()?);
+            }
+        }
+        Err("number too long".into())
+    }
+
+    // size를 읽고, 그만큼 content를 잘라서 리턴한다.
+    fn read_reader(&mut self) -> Result<Self> {
+        let size = self.read_var_u32()? as usize;
+        Ok(BinaryReader(self.read_bytes(size)?))
+    }
+}
+```
+
+`read_bytes`는 아직 읽지 않은 부분의 앞에서 `size`바이트를 잘라 냅니다. 남은 바이트가 부족하면 오류를 리턴합니다.
+
+`read_reader`는 size를 먼저 읽고, 그만큼 content를 잘라서 새 `BinaryReader`로 리턴합니다.
+
+이제 `BinaryReader`로 섹션을 하나씩 읽을 수 있습니다.
+
+```rust title="src/parse.rs"
+let mut file = BinaryReader(bytes);
+if file.read_bytes(8)? != b"\0asm\x01\0\0\0" {
+    return Err("not a Wasm file".into());
+}
+while !file.0.is_empty() {
+    let id = file.read_u8()?;
+    let mut section = file.read_reader()?;
+    // id에 따라 content를 읽는다.
+}
+```
+
+처음 8바이트를 확인한 다음, 파일이 끝날 때까지 섹션의 id와 content를 읽습니다. `section`에는 섹션 하나의 content만 들어 있습니다.
+
+## add 함수 찾기
+
+그렇다면 `add`를 찾으려면 어떤 섹션을 읽어야 할까요? 아쉽게도 `add`에 대한 정보는 한곳에 모여 있지 않고, 네 섹션에 나뉘어 있습니다.
+
+- **export 섹션**: 런타임이 호출할 수 있는 함수의 이름과 번호
+- **function 섹션**: 함수마다 어떤 타입인지 나타내는 타입의 번호
+- **type 섹션**: 인자와 리턴값의 타입
+- **code 섹션**: 함수의 Wasm 코드
+
+섹션끼리는 번호로 연결되어 있습니다. 함수와 타입에는 파일에 나온 순서대로 0번부터 번호가 붙습니다. 즉, 이름으로 함수의 번호를 알아낸 다음, 그 번호로 나머지 정보를 찾으면 됩니다.
+
+아래에서 한 단계씩 직접 찾아봅시다. `add.wasm` 표에는 각 섹션에 들어 있는 항목을 적었습니다.
+
+<FindAdd lang="ko" />
+
+여기서 주의할 점은 export 섹션에 함수만 있는 것이 아니라는 것입니다. `memory`처럼 메모리의 이름도 들어 있습니다. 그래서 이름뿐만 아니라 종류도 함께 확인해야 합니다.
+
+이제 코드로 옮겨 봅시다. 네 섹션의 content는 모두 항목이 몇 개인지로 시작합니다. 예를 들어 export 섹션의 content는 `02`로 시작하는데, `memory`와 `add` 두 개가 들어 있다는 뜻입니다. 이 개수를 읽고 항목을 차례로 읽는 `read_iter`를 `BinaryReader`에 추가합니다.
+
+이름을 읽는 `read_string`도 추가합니다. 이름도 섹션처럼 size가 먼저 나옵니다. `add`는 `03 61 64 64`로 저장되어 있는데, `03`이 size이고 뒤의 3바이트가 이름입니다.
+
+<ExportItems lang="ko" />
+
+```rust title="src/parse.rs"
+// 항목의 개수를 읽고, 그만큼 항목을 읽는다.
+fn read_iter<T>(&mut self, item: impl Fn(&mut Self) -> Result<T>) -> Result<Vec<T>> {
+    (0..self.read_var_u32()?).map(|_| item(self)).collect()
+}
+
+// size를 읽고, 그만큼 문자열을 읽는다.
+fn read_string(&mut self) -> Result<&'a str> {
+    Ok(str::from_utf8(self.read_reader()?.0)?)
+}
+```
+
+읽은 내용은 `WasmFile`이라는 구조체에 저장합니다.
+
+```rust title="src/parse.rs"
+#[derive(Default)]
+pub struct WasmFile<'a> {
+    types: Vec<(&'a [u8], &'a [u8])>,    // 인자의 타입, 리턴값의 타입
+    functions: Vec<u32>,                 // 타입의 번호
+    exports: Vec<(&'a str, u8, u32)>,    // 이름, 종류, 번호
+    bodies: Vec<&'a [u8]>,               // Wasm 코드
+}
+```
+
+<WasmFileFields lang="ko" />
+
+이제 앞에서 만든 `while` 문 안에 섹션을 읽는 `match` 문을 넣습니다. `wasm`은 비어 있는 `WasmFile`입니다.
+
+```rust title="src/parse.rs"
+while !file.0.is_empty() {
+    let id = file.read_u8()?;
+    let mut section = file.read_reader()?;
+    match id {
+        1 => wasm.types = section.read_iter(function_type)?,
+        // import 함수는 아직 지원하지 않는다.
+        2 => return Err("imports are not supported yet".into()),
+        3 => wasm.functions = section.read_iter(BinaryReader::read_var_u32)?,
+        7 => {
+            wasm.exports = section
+                .read_iter(|r| Ok((r.read_string()?, r.read_u8()?, r.read_var_u32()?)))?
+        }
+        10 => wasm.bodies = section.read_iter(|r| Ok(r.read_reader()?.0))?,
+        _ => {} // 필요 없는 섹션은 건너뛴다.
+    }
+}
+```
+
+섹션마다 항목을 읽는 방법만 다르고 나머지는 똑같습니다. 필요 없는 섹션은 `_ => {}`에서 아무것도 하지 않고 넘어갑니다.
+
+`function_type`은 함수의 타입 하나를 읽습니다. 맨 앞의 `60`은 함수의 타입이라는 표시이고, 그 뒤에 인자의 타입과 리턴값의 타입이 나옵니다. `7f`는 `i32`를 뜻합니다.
+
+```rust title="src/parse.rs"
+fn function_type<'a>(r: &mut BinaryReader<'a>) -> Result<(&'a [u8], &'a [u8])> {
+    if r.read_u8()? != 0x60 {
+        return Err("not a function type".into());
+    }
+    Ok((r.read_reader()?.0, r.read_reader()?.0))
+}
+```
+
+이제 필요한 내용은 다 읽었습니다. 남은 일은 위에서 눌러 본 순서대로 번호를 따라가는 것입니다.
+
+```rust title="src/parse.rs"
+pub struct Function<'a> {
+    pub params: &'a [u8],
+    pub results: &'a [u8],
+    pub body: &'a [u8],
+}
+
+pub fn find(&self, name: &str) -> Option<Function<'a>> {
+    // 1. export 섹션: 함수의 번호를 찾는다. 종류가 0이면 함수이다.
+    let mut exports = self.exports.iter();
+    let &(_, _, number) = exports.find(|e| e.0 == name && e.1 == 0)?;
+    let number = number as usize;
+    // 2. function 섹션과 type 섹션: 인자와 리턴값의 타입을 찾는다.
+    let (params, results) = *self.types.get(*self.functions.get(number)? as usize)?;
+    // 3. code 섹션: Wasm 코드를 찾는다.
+    let body = self.bodies.get(number)?;
+    Some(Function { params, results, body })
+}
+```
+
+`find("add")`를 호출하면 `add`의 인자와 리턴값의 타입, 그리고 Wasm 코드가 나옵니다. 이름이 같은 함수가 없으면 `None`을 리턴합니다.
+
+## 찾은 함수 실행하기
+
+드디어 파일에서 `add`의 Wasm 코드를 찾았습니다. 하지만 아직 Wasm 컴파일러가 없어서 이 코드를 기계어로 바꿀 수는 없습니다.
+
+그래서 이번에도 지난 글에서 직접 구한 기계어를 쓰겠습니다. 대신 파일에서 찾은 코드가 정말 `add`의 코드인지 먼저 확인합니다. 지난 글의 `compile_add`를 아래처럼 바꿔 봅시다.
+
+```rust title="src/main.rs"
+fn compile(body: &[u8]) -> Result<Vec<u32>> {
+    match body {
+        // 지역 변수 없음, local.get 0, local.get 1, i32.add, end
+        [0x00, 0x20, 0x00, 0x20, 0x01, 0x6a, 0x0b]
+        // Rust 컴파일러가 만든 코드에서는 local.get 1이 먼저 나온다.
+        | [0x00, 0x20, 0x01, 0x20, 0x00, 0x6a, 0x0b] => Ok(vec![
+            0x0b01_0000, // add w0, w0, w1
+            0xd65f_03c0, // ret
+        ]),
+        _ => Err("cannot compile this function yet".into()),
+    }
+}
+```
+
+맨 앞의 `0x00`은 함수에 지역 변수가 없다는 뜻이고, 그 뒤는 앞에서 본 명령어 네 개입니다. `add`가 아닌 다른 코드가 들어오면 아직은 컴파일할 수 없으므로 오류를 리턴합니다.
+
+기계어를 메모리에 올리는 `publish`와 주소를 함수로 호출하는 `call_add`는 지난 글에서 만든 것을 그대로 쓰면 됩니다. 그런데 `call_add`를 호출하기 전에 확인할 것이 하나 있습니다.
+
+지난 글에서 `transmute`는 조심해서 써야 한다고 했습니다. 함수의 타입을 잘못 써도 Rust 컴파일러가 알려 주지 않기 때문이지요. 하지만 이제는 파일에 적힌 타입이 있으니 우리가 직접 확인할 수 있습니다.
+
+```rust title="src/main.rs"
+fn run(file: &WasmFile, call: &str) -> Result<i32> {
+    let mut words = call.split_whitespace();
+    let name = words.next().ok_or("no function name")?;
+    let function = file.find(name).ok_or(format!("no function named {name}"))?;
+    // call_add는 이 타입의 함수만 호출할 수 있다.
+    if function.params != [I32, I32] || function.results != [I32] {
+        return Err("only (i32, i32) -> i32 is supported".into());
+    }
+    let args: Vec<i32> = words.map(|w| Ok(w.parse()?)).collect::<Result<_>>()?;
+    let [a, b] = args[..] else {
+        return Err(format!("{name} takes 2 arguments").into());
+    };
+    let code = publish(&compile(function.body)?)?;
+    Ok(call_add(code, a, b))
+}
+```
+
+`run`은 `"add 2 3"` 같은 문자열을 받아서 함수를 찾고, 타입과 인자의 개수를 확인한 다음 호출합니다. `I32`는 앞에서 본 `0x7f`입니다.
+
+이제 `main`에서 파일을 읽고 `run`을 호출합니다.
+
+```rust title="src/main.rs"
+type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
+
+fn main() -> Result<()> {
+    let args: Vec<String> = env::args().skip(1).collect();
+    let [path, calls @ ..] = &args[..] else {
+        return Err("usage: mini-wasmtime add.wasm \"add 2 3\"".into());
+    };
+    let bytes = fs::read(path)?;
+    let file = WasmFile::parse(&bytes)?;
+    for call in calls {
+        println!("{}", run(&file, call)?);
+    }
+    Ok(())
+}
+```
+
+그럼 실행해 봅시다.
+
+```text
+$ cargo run add.wasm "add 2 3"
+5
+$ cargo run add.wasm "add 100 200"
+300
+```
+
+잘 나옵니다! 이제 인자도 마음대로 바꿀 수 있습니다. 파일에 없는 함수를 호출하면 어떻게 될까요?
+
+```text
+$ cargo run add.wasm "sub 2 3"
+Error: "no function named sub"
+```
+
+`sub`라는 함수가 없다고 알려 줍니다.
+
+## 파일이 잘려 있으면 어떻게 될까?
+
+그런데 `read_bytes`에서 남은 바이트가 부족한지 꼭 확인해야 할까요? 궁금하니 파일의 앞부분 40바이트만 잘라서 실행해 봅시다.
+
+```text
+$ head -c 40 add.wasm > broken.wasm
+$ cargo run broken.wasm "add 2 3"
+Error: "unexpected end"
+```
+
+`broken.wasm`은 export 섹션의 중간에서 끝납니다. 섹션의 size는 16바이트라고 적혀 있는데, 실제로는 5바이트밖에 남아 있지 않습니다. 만약 파일에 적힌 size만 믿고 16바이트를 읽었다면, 파일의 내용이 아닌 엉뚱한 메모리까지 읽으려고 했겠지요.
+
+런타임은 누가 만들었는지 모르는 파일도 읽어야 합니다. 실수로 잘린 파일일 수도 있고, 누군가 일부러 size를 잘못 적은 파일일 수도 있습니다. 그래서 **파일에 적힌 숫자는 항상 확인하고 써야 합니다.** `find`에서 번호로 값을 꺼낼 때 `[number]` 대신 `get(number)`을 쓴 것도 같은 이유입니다.
+
+## Wasmtime은 어떻게 할까?
+
+그렇다면 실제 Wasmtime은 `.wasm` 파일을 어떻게 읽을까요?
+
+Wasmtime에서는 `wasmparser`라는 크레이트(crate, Rust의 라이브러리)가 파일을 읽습니다. 그리고 [`translate`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L462-L475) 함수를 보면, 우리가 만든 `while` 문과 비슷한 반복문이 있습니다.
+
+```rust title="module_environ.rs"
+for payload in parser.parse_all(data) {
+    self.translate_payload(payload?)?;
+}
+```
+
+`payload`는 파일에서 읽은 섹션이나 함수 하나입니다. `translate_payload`는 우리 코드의 `match id`처럼 종류에 따라 다른 일을 합니다. [`TypeSection`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L516), [`FunctionSection`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L619-L631), [`ExportSection`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L721), [`CodeSectionEntry`](https://github.com/bytecodealliance/wasmtime/blob/v52.0.1/crates/environ/src/compile/module_environ.rs#L891-L928)를 찾아보면, 우리가 읽은 네 섹션을 똑같이 읽는 것을 볼 수 있습니다.
+
+다른 점도 있습니다. Wasmtime은 섹션을 읽을 때마다 `self.validator`를 먼저 호출합니다. 우리 런타임은 size와 번호만 확인하지만, Wasmtime은 파일의 내용이 Wasm 표준에 맞는지 모두 검사합니다. 이를 **검증**(validation)이라고 합니다. 예를 들어 스택에 값이 하나밖에 없는데 `i32.add`를 실행하는 코드가 있으면, 함수를 실행하기 전에 오류를 냅니다.
+
+그런데 아직 궁금한 점이 하나 남아 있습니다. 함수의 타입과 코드를 왜 function 섹션과 code 섹션으로 나누어 놓았을까요? 한곳에 모아 두면 찾기도 쉬울 텐데 말이지요.
+
+[Wasm 표준 문서](https://webassembly.github.io/spec/core/binary/modules.html)에는 여러 함수를 동시에 컴파일하기 위해서라고 적혀 있습니다. 예를 들어 `add`를 호출하는 `add_ten`이라는 함수가 있다고 해 봅시다.
+
+```rust
+fn add_ten(a: i32) -> i32 {
+    add(a, 10)
+}
+```
+
+`add`가 1번 함수라면, `add`를 호출하는 Wasm 명령어는 `call 1`입니다. 여기에는 함수의 번호만 있습니다. 이것을 기계어로 바꾸려면 `add`가 인자를 몇 개 받는지, 리턴값이 있는지 알아야 합니다. 즉, `add`의 타입이 필요합니다.
+
+function 섹션은 code 섹션보다 먼저 나오므로, 코드를 읽기 시작할 때는 모든 함수의 타입을 이미 알고 있습니다. 그래서 `add_ten`과 `add`를 서로 기다리지 않고 동시에 컴파일할 수 있습니다.
+
+<TypesBeforeCode lang="ko" />
+
+## 정리
+
+이번 글에서 다룬 내용을 정리하면 다음과 같습니다.
+
+- `.wasm` 파일은 여러 섹션으로 되어 있고, 섹션마다 size가 적혀 있어서 필요 없는 섹션은 건너뛸 수 있습니다.
+- 함수를 찾으려면 export 섹션에서 이름으로 번호를 알아낸 다음, 그 번호로 타입과 Wasm 코드를 찾으면 됩니다.
+- Wasmtime도 `translate`에서 섹션을 하나씩 읽습니다. 그리고 파일의 내용이 Wasm 표준에 맞는지도 검사합니다.
+
+이제 파일에서 함수의 Wasm 코드를 찾을 수 있습니다. 하지만 `compile`은 아직 `add`의 코드밖에 모릅니다. 곱셈이 하나만 더 들어가도 실행할 수 없습니다. 다음 글에서는 Wasm 명령어를 하나씩 읽어서 기계어로 바꾸는 작은 Wasm 컴파일러를 만들어 보겠습니다.

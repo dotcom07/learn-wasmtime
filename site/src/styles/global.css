@@ -161,7 +161,7 @@ small { color: var(--muted); font-size: 0.85rem; }
 /* Hangul has no true italic; the browser would only slant it. */
 .prose em:lang(ko) { font-style: normal; }
 
-/* Figures that move one step at a time: CompileAdd and RunAdd. */
+/* Figures that move one step at a time. */
 .stepper { margin: 2rem 0; padding-block: 1.25rem; border-block: 1px solid var(--rule); font-family: var(--ui); font-size: 0.92rem; }
 .stepper form { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 0.6rem 1.5rem; }
 .stepper button { font: inherit; padding: 0.3rem 0.9rem; border: 1px solid var(--muted); border-radius: 4px; background: var(--bg); color: var(--ink); cursor: pointer; }
@@ -176,3 +176,18 @@ small { color: var(--muted); font-size: 0.85rem; }
 .stepper th { width: 3rem; color: var(--muted); font-weight: 400; }
 .stepper :is(.at > td, .new) { background: light-dark(#d9ebe5, #21423a); }
 .stepper p { min-height: 3.3em; margin: 1rem 0 0; }
+
+.diagram { margin: 2rem 0; }
+.diagram svg { display: block; width: 100%; max-width: 29rem; margin-inline: auto; }
+.diagram text { text-anchor: middle; fill: var(--ink); }
+.diagram rect { fill: var(--panel); stroke: var(--muted); }
+.diagram path { fill: none; stroke: var(--accent); }
+.diagram .head { fill: var(--accent); stroke: none; }
+.diagram .label { font: 12px var(--ui); fill: var(--muted); }
+.diagram .byte, .diagram .field { font: 13px var(--mono); }
+.diagram .field { text-anchor: start; font-size: 12px; }
+.diagram .title { font: 600 13px var(--ui); text-anchor: start; }
+.diagram .char { fill: var(--muted); }
+.diagram .mark { fill: var(--accent); stroke: var(--accent); }
+.diagram .on { fill: var(--bg); }
+.diagram figcaption { margin-top: 0.6rem; text-align: center; color: var(--muted); font-size: 0.92rem; }

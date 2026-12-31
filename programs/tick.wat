@@ -1,4 +1,4 @@
-;; Part 24. Waits for the host in the middle of a loop.
+;; Part 25. Waits for the host in the middle of a loop.
 (module
   (import "host" "tick" (func $tick (param i32)))
   (func (export "run") (param $n i32)

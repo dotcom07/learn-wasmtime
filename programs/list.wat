@@ -1,4 +1,4 @@
-;; Part 28. Objects that point to each other. After `clear`, nobody can reach them.
+;; Part 29. Objects that point to each other. After `clear`, nobody can reach them.
 (module
   (type $node (struct (field $value i32) (field $next (ref null $node))))
   (global $head (mut (ref null $node)) (ref.null $node))

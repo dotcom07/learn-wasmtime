@@ -48,6 +48,9 @@ fn arithmetic() {
         call::<_, i32>(&mut s, &i, "mul_add", (2, 3, 4)).unwrap(),
         10
     );
+    let (mut s, i) = instance("max");
+    let mut max = |a: i32, b: i32| call::<_, i32>(&mut s, &i, "max", (a, b)).unwrap();
+    assert_eq!([max(3, 5), max(5, 3), max(-1, 1)], [5, 5, 1]);
     let (mut s, i) = instance("fib");
     assert_eq!(call::<_, i32>(&mut s, &i, "fib", 10).unwrap(), 55);
 }

@@ -12,8 +12,10 @@ The runtime generates ARM64 machine code, so it runs on Macs with Apple silicon 
 ```
 git clone https://github.com/dotcom07/learn-wasmtime
 cd learn-wasmtime
-cargo run
+cargo run add.wasm "add 2 3"
 ```
+
+Part 2 shows how to create `add.wasm`.
 
 ## What is in this repository
 
