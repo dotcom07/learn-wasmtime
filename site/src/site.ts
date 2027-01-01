@@ -8,14 +8,14 @@ export const ui = {
   en: {
     code: 'Code', blog: 'Blog', series: 'Series',
     contents: 'On this page', part: 'Part', draft: 'Draft',
-    menu: 'Menu', prev: 'Previous', next: 'Next', planned: 'coming later',
+    menu: 'Contents', prev: 'Previous', next: 'Next', planned: 'coming later',
     feed: 'RSS', only: 'Korean only', skip: 'Skip to content',
     categories: { 'computer-systems': 'Computer Systems', 'ai-systems': 'AI Systems', ai: 'Artificial Intelligence' },
   },
   ko: {
     code: '코드', blog: '블로그', series: '시리즈',
-    contents: '목차', part: 'Part', draft: '초안',
-    menu: '메뉴', prev: '이전 글', next: '다음 글', planned: '준비 중',
+    contents: '이 페이지의 내용', part: 'Part', draft: '초안',
+    menu: '목차', prev: '이전 글', next: '다음 글', planned: '준비 중',
     feed: 'RSS', only: '영어 글', skip: '본문으로 건너뛰기',
     categories: { 'computer-systems': 'Computer Systems', 'ai-systems': 'AI Systems', ai: 'Artificial Intelligence' },
   },
